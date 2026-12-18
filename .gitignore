@@ -1,0 +1,6 @@
+.venv/  
+db/  
+data/raw/  
+data/chunks/  
+__pycache__/  
+*.log

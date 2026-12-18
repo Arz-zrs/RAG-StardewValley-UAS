@@ -1,0 +1,13 @@
+requests 
+beautifulsoup4 
+lxml 
+pandas 
+chromadb 
+sentence-transformers
+FlagEmbedding 
+rank-bm25 
+ollama 
+ragas 
+langchain-ollama 
+langchain-huggingface 
+datasets
