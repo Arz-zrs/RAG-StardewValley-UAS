@@ -1,12 +1,27 @@
-import json, re
+import json
+import re
 from bs4 import BeautifulSoup
-from src.config import RAW, CHUNKS, ROOT
+from src.config import RAW, CHUNKS, RESULTS
 
 FILTER_KEYS = {"season", "location", "weather", "time"}
+GIFT_HEAD = re.compile(r"gift|loved|liked|universal", re.I)
+
+
+def windows(text, size=350, overlap=50):
+    if size <= overlap:
+        raise ValueError("size must exceed overlap")
+    w = text.split()
+    for i in range(0, len(w), size - overlap):
+        win = w[i : i + size]
+        if i and len(win) < 60:
+            continue
+        yield " ".join(win)
 
 
 def row_sentences(tbl, title):
     rows = tbl.find_all("tr")
+    if not rows:
+        return
     heads = [c.get_text(" ", strip=True) for c in rows[0].find_all(["th", "td"])]
     for tr in rows[1:]:
         cells = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
@@ -14,12 +29,6 @@ def row_sentences(tbl, title):
             yield dict(zip(heads, cells)), f"{title} — " + ", ".join(
                 f"{h}: {v}" for h, v in zip(heads, cells)
             )
-
-
-def windows(text, size=350, overlap=50):
-    w = text.split()
-    for i in range(0, len(w), size - overlap):
-        yield " ".join(w[i : i + size])
 
 
 def chunk_page(doc):
@@ -32,65 +41,108 @@ def chunk_page(doc):
         fetched_at=doc["fetched_at"],
     )
     chunks, n = [], 0
+
+    def add(kind, text, **extra):
+        nonlocal n
+        chunks.append(
+            {
+                **base,
+                "chunk_type": kind,
+                "chunk_id": f"{doc['title']}_{kind[0]}{n}",
+                "text": text,
+                **extra,
+            }
+        )
+        n += 1
+
     for tbl in soup.find_all("table"):
         rows = list(row_sentences(tbl, doc["title"]))
-        for i in range(0, len(rows), 12):
-            grp = rows[i : i + 12]
-            meta = {**base, "chunk_type": "table_row", "section": "table"}
-            for d, _ in grp:  # flatten filters; omit None (Chroma!)
-                for k, v in d.items():
-                    if k.lower() in FILTER_KEYS:
-                        meta[k.lower()] = v
-            chunks.append(
-                {
-                    **meta,
-                    "chunk_id": f"{doc['title']}_t{n}",
-                    "text": "\n".join(s for _, s in grp),
-                }
-            )
-            n += 1
         tbl.decompose()
-    for h in soup.find_all(["h2", "h3"]):  # prose per section
-        sec = h.get_text(" ", strip=True)
-        body = " ".join(
-            s.get_text(" ", strip=True)
-            for s in h.find_next_siblings()
-            if s.name not in ("h2", "h3") and s.name != "table"
+        if not rows:
+            continue
+        heads = rows[0][0]
+        keyed = any(k.lower() in FILTER_KEYS for k in heads)
+        recipe = any("ingredient" in k.lower() for k in heads)
+        # A4.2 atomicity: keyed tables & recipes = 1 row/chunk; others grouped
+        groups = (
+            [(r,) for r in rows]
+            if (keyed or recipe)
+            else [rows[i : i + 12] for i in range(0, len(rows), 12)]
         )
-        for j, w in enumerate(windows(body)):
-            chunks.append(
-                {
-                    **base,
-                    "chunk_type": "prose",
-                    "section": sec,
-                    "chunk_id": f"{doc['title']}_p{n}_{j}",
-                    "text": w,
-                }
+        for grp in groups:
+            meta = {"section": "table"}
+            if keyed:  # filters from THIS row only
+                for k, v in grp[0][0].items():
+                    if k.lower() in FILTER_KEYS and v:
+                        meta[k.lower()] = v
+            add(
+                "recipe" if recipe else "table_row",
+                "\n".join(s for _, s in grp),
+                **meta,
             )
-            n += 1
+
+    for h in soup.find_all(["h2", "h3"]):
+        sec, parts = h.get_text(" ", strip=True), []
+        for s in h.find_next_siblings():
+            if s.name in ("h2", "h3"):
+                break  # STOP at next heading
+            if s.name != "table":
+                parts.append(s.get_text(" ", strip=True))
+        body = " ".join(parts).strip()
+        if not body:
+            continue
+        if GIFT_HEAD.search(sec):
+            add("entity_list", body, section=sec)  # never split a gift list
+        else:
+            for w in windows(body):
+                add("prose", w, section=sec)
     return chunks
 
 
 def run():
     typed, fixed = [], []
-    for f in RAW.glob("*.json"):
-        doc = json.loads(f.read_text())
+    for f in sorted(RAW.glob("*.json")):
+        doc = json.loads(f.read_text(encoding="utf-8"))
         typed += chunk_page(doc)
         plain = BeautifulSoup(doc["html"], "html.parser").get_text(" ", strip=True)
-        fixed += [
-            {
-                "chunk_id": f"{doc['title']}_f{j}",
-                "page_title": doc["title"],
-                "url": doc["url"],
-                "chunk_type": "fixed",
-                "text": w,
-            }
-            for j, w in enumerate(windows(plain, 400, 40))
-        ]
+        for j, w in enumerate(windows(plain, 400, 40)):  # naive baseline corpus
+            fixed.append(
+                {
+                    "chunk_id": f"{doc['title']}_f{j}",
+                    "page_title": doc["title"],
+                    "url": doc["url"],
+                    "chunk_type": "fixed",
+                    "text": w,
+                    "game_version": "1.6.x",
+                    "wiki_revision": doc["revid"],
+                    "fetched_at": doc["fetched_at"],
+                }
+            )
     CHUNKS.mkdir(parents=True, exist_ok=True)
     for name, data in [("typed", typed), ("fixed", fixed)]:
-        (CHUNKS / f"{name}.jsonl").write_text("\n".join(json.dumps(c) for c in data))
+        (CHUNKS / f"{name}.jsonl").write_text(
+            "\n".join(json.dumps(c) for c in data), encoding="utf-8"
+        )
+    counts = {}
+    for c in typed:
+        counts[c["chunk_type"]] = counts.get(c["chunk_type"], 0) + 1
     stats = {
-        k: sum(c["chunk_type"] == k for c in typed) for k in ["table_row", "prose"]
+        "typed_total": len(typed),
+        "fixed_total": len(fixed),
+        "by_type": counts,
+        "pct_table_derived": round(
+            100
+            * (counts.get("table_row", 0) + counts.get("recipe", 0))
+            / max(1, len(typed)),
+            1,
+        ),
     }
-    (ROOT / "results/corpus_stats.json").write_text(json.dumps(stats))
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    (RESULTS / "corpus_stats.json").write_text(
+        json.dumps(stats, indent=2), encoding="utf-8"
+    )
+    print(stats)
+
+
+if __name__ == "__main__":
+    run()
