@@ -58,9 +58,9 @@ def nums(s):
     return re.findall(r"-?\d+(?:\.\d+)?", s.replace(",", ""))
 
 
-def run():
+def run(configs="ABCDE"):
     RESULTS.mkdir(parents=True, exist_ok=True)
-    for cfg in "ABCDE":
+    for cfg in configs:
         rows = [
             json.loads(l)
             for l in (RESULTS / f"answers_{cfg}.jsonl")
