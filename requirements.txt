@@ -6,8 +6,9 @@ chromadb
 sentence-transformers
 FlagEmbedding 
 rank-bm25 
-ollama 
+openai
 ragas 
-langchain-ollama 
+langchain-openai 
 langchain-huggingface 
 datasets
+python-dotenv
