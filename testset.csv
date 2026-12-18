@@ -1,0 +1,7 @@
+id,tier,lang,question,ground_truth,expected_source,notes
+1,T1,en,How many days does a Parsnip take to mature?,4 days,Crops,
+2,T2,en,Where and when can you catch a Pufferfish?,"Ocean, Summer, 12pm-4pm, sunny",Fish,
+3,T3,en,Pumpkin Soup ingredients and recipe source?,"Pumpkin + Milk; Farming Level 7",Cooking,multi-hop
+4,T4,en,Profit from 10 Parsnip seeds bought at 20g and sold at 35g?,150g,Crops,arithmetic
+5,T5,id,Di mana dan kapan bisa menangkap Pufferfish?,"Ocean, Summer, 12pm-4pm, sunny",Fish,cross-lingual
+6,T5,en,How much does a banana cost?,Ambiguous: fruit vs sapling; must disambiguate with citation,Island Trader,ambiguity
