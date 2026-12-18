@@ -1,7 +1,8 @@
 import pandas as pd
 from src.config import RESULTS
 
-def cmd_report(_):
+def run(_):
+    if not dfs: print("no scores yet"); return
     names = ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
     dfs = []
     for cfg in "ABCDE":

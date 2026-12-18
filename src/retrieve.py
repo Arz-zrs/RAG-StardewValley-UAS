@@ -2,10 +2,10 @@ import json, numpy as np, chromadb
 from rank_bm25 import BM25Okapi
 from FlagEmbedding import FlagReranker
 from sentence_transformers import SentenceTransformer
-from src.config import CHUNKS, DB, EMB_MODEL, RERANK_MODEL
+from src.config import CHUNKS, DB, EMB_MODEL, RERANK_MODEL, DEVICE
 
-_emb = SentenceTransformer(EMB_MODEL)
-_rr = FlagReranker(RERANK_MODEL, use_fp16=True)
+_emb = SentenceTransformer(EMB_MODEL, device=DEVICE)
+_rr  = FlagReranker(RERANK_MODEL, use_fp16=False)
 _client = chromadb.PersistentClient(path=str(DB))
 _cache = {}
 
@@ -30,7 +30,7 @@ def retrieve(q, corpus="typed", hybrid=True, rerank=True, filters=None, k=5):
         {"$and": [{kk: {"$eq": vv}} for kk, vv in filters.items()]} if filters else None
     )
     dense = col.query(
-        query_embeddings=_emb.encode([q]).tolist(), n_results=20, where=where
+        query_embeddings=_emb.encode([q], normalize_embeddings=True).tolist()
     )["ids"][0]
     if not hybrid:
         top = dense[:k]

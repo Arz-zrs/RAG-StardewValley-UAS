@@ -3,7 +3,7 @@ from src.generate import answer
 from src.config import RESULTS
 
 def run(cfg="E", rewrite=False):
-    cfg, show_ctx, history = cfg, rewrite, []
+    show_ctx, history = False, []
     log = (RESULTS / "chat_log.jsonl").open("a", encoding="utf-8")
     print(f"Stardew RAG chat · config {cfg} · /help for commands")
     while True:
@@ -27,7 +27,7 @@ def run(cfg="E", rewrite=False):
             print("show contexts:", show_ctx)
             continue
         rq = q
-        if cfg.rewrite and history:  # optional follow-up handling
+        if rewrite and history: 
             from src.llm import chat
 
             rq = chat(

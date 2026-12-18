@@ -7,6 +7,8 @@ GEN_MODEL   = os.getenv("RAG_GEN_MODEL")
 JUDGE_MODEL = os.getenv("RAG_JUDGE_MODEL")
 DEVICE      = os.getenv("RAG_DEVICE", "cpu")
 EMBED_BACKEND = os.getenv("RAG_EMBED_BACKEND", "cpu")
+EMB_MODEL    = os.getenv("RAG_EMB_MODEL", "BAAI/bge-m3")
+RERANK_MODEL = os.getenv("RAG_RERANK_MODEL", "BAAI/bge-reranker-v2-m3")
 
 RAW, CHUNKS, DB, RESULTS = (
     ROOT / "data/raw",
