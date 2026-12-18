@@ -14,8 +14,6 @@ RAW, CHUNKS, DB, RESULTS = (
     ROOT / "db",
     ROOT / "results",
 )
-GEN_MODEL, JUDGE_MODEL = "qwen2.5:7b-instruct-q4_K_M", "gemma2:9b-instruct-q4_K_M"
-EMB_MODEL, RERANK_MODEL = "BAAI/bge-m3", "BAAI/bge-reranker-v2-m3"
 CONFIGS = {
     "A": dict(corpus="fixed", hybrid=False, rerank=False, lookup=False),
     "B": dict(corpus="fixed", hybrid=True, rerank=False, lookup=False),
