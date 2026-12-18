@@ -4,4 +4,23 @@ id,tier,lang,question,ground_truth,expected_source,notes
 3,T3,en,Pumpkin Soup ingredients and recipe source?,"Pumpkin + Milk; Farming Level 7",Cooking,multi-hop
 4,T4,en,Profit from 10 Parsnip seeds bought at 20g and sold at 35g?,150g,Crops,arithmetic
 5,T5,id,Di mana dan kapan bisa menangkap Pufferfish?,"Ocean, Summer, 12pm-4pm, sunny",Fish,cross-lingual
-6,T5,en,How much does a banana cost?,Ambiguous: fruit vs sapling; must disambiguate with citation,Island Trader,ambiguity
+6,T5,en,How much does a banana cost?,"Sapling: 5 Magma Caps from Island Trader; fruit sells 150g (base)",Banana,ambiguity; must disambiguate with citation
+7,T1,en,What season do Blueberries grow in?,Summer,Crops,
+8,T1,en,What is Abigail's favorite gem to receive as a Loved gift?,Amethyst,Abigail,
+9,T1,en,Which tool is used to till soil for planting seeds?,Hoe,Tools,
+10,T1,en,How much energy and health does a Field Snack restore?,45 Energy and 20 Health,Crafting,
+11,T2,en,Where and when can you catch a Catfish?,"River or Secret Woods, Spring/Fall (and Summer in Secret Woods), 6am-12am, rainy",Fish,
+12,T2,en,"Where can you catch a Sturgeon in Winter, and during what hours?","Mountain Lake, Summer and Winter, 6am-7pm, any weather",Fish,
+13,T2,en,What items are required for the Spring Foraging Bundle?,"Wild Horseradish, Daffodil, Leek, Dandelion",Bundles,
+14,T2,en,On which floors of The Mines can you find Iron Ore?,Floors 40-79,The Mines,
+15,T3,en,What are the ingredients for Sashimi and how do you get the recipe?,"Any Fish; Linus 3+ hearts mail",Cooking,multi-hop
+16,T3,en,What are the ingredients and unlock level for a Quality Sprinkler?,"1 Iron Bar, 1 Gold Bar, 1 Refined Quartz; Farming Level 6",Crafting,multi-hop
+17,T3,en,What are the ingredients for Fried Egg and how much energy does it restore?,"1 Egg; 50 Energy and 22 Health",Cooking,multi-hop
+18,T3,en,What is needed to craft a Keg and what Farming level unlocks it?,"30 Wood, 1 Copper Bar, 1 Iron Bar, 1 Oak Resin; Farming Level 8",Crafting,multi-hop
+19,T4,en,Profit from 5 Cauliflower seeds bought at 80g and sold at 175g?,475g,Crops,arithmetic
+20,T4,en,Profit from 8 Kale seeds bought at 70g and sold at 110g?,320g,Crops,arithmetic
+21,T4,en,Profit from 12 Potato seeds bought at 50g and sold at 80g (assuming 1 potato per seed)?,360g,Crops,arithmetic
+22,T4,en,Total cost to buy 6 Melon seeds at 80g each?,480g,Crops,arithmetic
+23,T5,id,Berapa hari waktu panen Cauliflower?,12 days,Crops,cross-lingual
+24,T5,id,Apa saja bahan untuk membuat Quality Sprinkler dan di level Farming berapa resepnya terbuka?,"1 Iron Bar, 1 Gold Bar, 1 Refined Quartz; Farming Level 6",Crafting,cross-lingual
+25,T5,en,How much does a Coffee Bean cost or sell for?,"Traveling Cart price 2,500g; base sell 15g",Coffee Bean,ambiguity; must disambiguate with citation

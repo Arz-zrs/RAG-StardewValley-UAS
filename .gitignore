@@ -1,7 +1,8 @@
 .env
-.venv/  
-db/  
-data/raw/  
-data/chunks/  
-__pycache__/  
+.venv/
+db/
+data/raw/
+data/chunks/
+data/structured/
+__pycache__/
 *.log

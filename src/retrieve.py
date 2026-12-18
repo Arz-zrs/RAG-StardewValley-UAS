@@ -1,8 +1,8 @@
-import json, numpy as np, chromadb
+import json, time, numpy as np, chromadb
 from rank_bm25 import BM25Okapi
 from FlagEmbedding import FlagReranker
 from sentence_transformers import SentenceTransformer
-from src.config import CHUNKS, DB, EMB_MODEL, RERANK_MODEL, DEVICE
+from src.config import CHUNKS, DB, RESULTS, EMB_MODEL, RERANK_MODEL, DEVICE
 
 _emb = None
 _rr = None
@@ -50,16 +50,29 @@ def retrieve(q, corpus="typed", hybrid=True, rerank=True, filters=None, k=5):
     ch, bm25, col = _load(corpus)
     idx = {c["chunk_id"]: i for i, c in enumerate(ch)}
     if filters and len(filters) > 1:
-        where = {"$and": [{kk: {"$eq": vv}} for kk, vv in filters.items()]}
+        where = {"$and": [{kk: {"$contains": vv}} for kk, vv in filters.items()]}
     elif filters:
         kk, vv = next(iter(filters.items()))
-        where = {kk: {"$eq": vv}}
+        where = {kk: {"$contains": vv}}
     else:
         where = None
     q_emb = _get_emb().encode([q], normalize_embeddings=True).tolist()
     n_res = 20 if hybrid else k
     dense = col.query(query_embeddings=q_emb, n_results=n_res, where=where)["ids"][0]
     if not dense and where is not None:
+        RESULTS.mkdir(parents=True, exist_ok=True)
+        with (RESULTS / "fallback.jsonl").open("a", encoding="utf-8") as f:
+            f.write(
+                json.dumps(
+                    {
+                        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                        "query": q,
+                        "corpus": corpus,
+                        "filters": filters,
+                    }
+                )
+                + "\n"
+            )
         dense = col.query(query_embeddings=q_emb, n_results=n_res)["ids"][0]
     if not hybrid:
         top = dense[:k]

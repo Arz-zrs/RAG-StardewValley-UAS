@@ -100,14 +100,15 @@ def chunk_page(doc):
         if GIFT_HEAD.search(sec):
             add("entity_list", body, section=sec)  # never split a gift list
         else:
-            for w in windows(body):
+            for w in windows(body, 400, 60):
                 add("prose", w, section=sec)
     return chunks
 
 
 def run():
     typed, fixed = [], []
-    for f in sorted(RAW.glob("*.json")):
+    raw_files = sorted(RAW.glob("*.json"))
+    for f in raw_files:
         doc = json.loads(f.read_text(encoding="utf-8"))
         typed += chunk_page(doc)
         plain = BeautifulSoup(doc["html"], "html.parser").get_text(" ", strip=True)
@@ -132,7 +133,10 @@ def run():
     counts = {}
     for c in typed:
         counts[c["chunk_type"]] = counts.get(c["chunk_type"], 0) + 1
+    num_hits = sum(1 for c in typed if re.search(r"\d", c["text"]))
+    total_nums = sum(len(re.findall(r"\d+(?:\.\d+)?", c["text"])) for c in typed)
     stats = {
+        "pages": len(raw_files),
         "typed_total": len(typed),
         "fixed_total": len(fixed),
         "by_type": counts,
@@ -141,6 +145,12 @@ def run():
             * (counts.get("table_row", 0) + counts.get("recipe", 0))
             / max(1, len(typed)),
             1,
+        ),
+        "pct_chunks_with_numbers": round(100 * num_hits / max(1, len(typed)), 1),
+        "numeric_density": round(total_nums / max(1, len(typed)), 2),
+        "unique_entities": len({c["page_title"] for c in typed}),
+        "multi_constraint_rows": sum(
+            1 for c in typed if sum(k in c for k in FILTER_KEYS) >= 2
         ),
     }
     RESULTS.mkdir(parents=True, exist_ok=True)

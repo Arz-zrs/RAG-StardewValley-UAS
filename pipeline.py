@@ -40,11 +40,90 @@ def cmd_index(_):
     run()
 
 
+def cmd_validate(_):
+    import csv, json, re, sqlite3
+    from collections import Counter
+    from src.config import ROOT, CHUNKS
+
+    errors = []
+    rows = list(csv.DictReader((ROOT / "testset.csv").open(encoding="utf-8")))
+    ids = [r["id"] for r in rows]
+    if len(ids) != len(set(ids)):
+        errors.append("Duplicate ids in testset.csv")
+    tiers = Counter(r["tier"] for r in rows)
+    for t in ("T1", "T2", "T3", "T4", "T5"):
+        if tiers[t] != 5:
+            errors.append(f"Tier {t} has {tiers[t]} rows (expected 5)")
+    langs = Counter(r["lang"] for r in rows)
+    if langs["en"] != 22 or langs["id"] != 3:
+        errors.append(f"Lang counts {dict(langs)} (expected en=22, id=3)")
+    for r in rows:
+        gt = r["ground_truth"].strip()
+        if not gt:
+            errors.append(f"id {r['id']}: empty ground_truth")
+        if "must disambiguate" in gt.lower():
+            errors.append(f"id {r['id']}: directive in ground_truth")
+        if r["tier"] == "T4" and not re.search(r"\d", gt):
+            errors.append(f"id {r['id']}: T4 ground_truth has no digits")
+
+    sources = {r["expected_source"] for r in rows}
+    for corpus in ("typed", "fixed"):
+        p = CHUNKS / f"{corpus}.jsonl"
+        if not p.exists():
+            errors.append(f"Missing {p}")
+            continue
+        titles = {
+            json.loads(l)["page_title"]
+            for l in p.read_text(encoding="utf-8").splitlines()
+            if l.strip()
+        }
+        missing = sorted(sources - titles)
+        if missing:
+            errors.append(f"{corpus}: missing expected_source pages {missing}")
+
+    db_path = ROOT / "data/structured/stardew.db"
+    if not db_path.exists():
+        errors.append(f"Missing {db_path}")
+    else:
+        with sqlite3.connect(db_path) as con:
+            for item in ("Parsnip", "Cauliflower", "Kale", "Potato", "Melon"):
+                row = con.execute(
+                    "SELECT seed_price, sell_price FROM crops WHERE name=?", (item,)
+                ).fetchone()
+                if not row or row[0] is None or row[1] is None:
+                    errors.append(f"SQLite crops missing valid prices for {item}")
+
+    if errors:
+        for e in errors:
+            print("FAIL:", e)
+        raise SystemExit(1)
+    print(f"validate OK: {len(rows)} rows, {len(sources)} expected_sources, 5 T4 crops verified.")
+
+
 def cmd_smoke(_):
     from src.retrieve import retrieve
+    from src.router import route
+
+    route_cases = [
+        ("Profit from 10 Parsnip seeds bought at 20g and sold at 35g?", "150g profit"),
+        ("Total cost to buy 6 Melon seeds", "480g total cost"),
+        ("How much does a banana cost?", None),
+        ("How much does a Coffee Bean cost or sell for?", None),
+        ("profit from parsnip seeds", None),
+    ]
+    for q, expect in route_cases:
+        res = route(q)
+        if expect is None:
+            assert res["lookup"] is None, f"Expected no lookup for {q!r}, got {res['lookup']!r}"
+        else:
+            assert res["lookup"] and expect in res["lookup"], (
+                f"Expected {expect!r} in lookup for {q!r}, got {res['lookup']!r}"
+            )
+    print("route smoke assertions OK")
 
     qs = [
         "Where and when can you catch a Pufferfish?",
+        "Which fish can be caught in the Ocean in Summer?",
         "Woodskip",
         "Abigail loved gifts",
         "Spring Foraging Bundle items",
@@ -56,27 +135,12 @@ def cmd_smoke(_):
         "profit from parsnip seeds",
     ]
     for q in qs:
-        hits = retrieve(q, corpus="typed", hybrid=True, rerank=True)
+        r = route(q)
+        hits = retrieve(q, corpus="typed", hybrid=True, rerank=True, filters=r["filters"] or None)
         print(q, "->", [(h["page_title"], h["chunk_type"]) for h in hits])
+        if q == "Which fish can be caught in the Ocean in Summer?":
+            assert any("Pufferfish" in h["text"] for h in hits), "Expected Pufferfish via Ocean+Summer filter"
 
-
-# def cmd_ask(a):
-#     from src.generate import answer
-
-#     text, hits = answer(a.q, config=a.config)
-#     print(text)
-#     print("sources:", hits)
-
-# def cmd_gen(a):
-#     from src.generate import run
-
-#     run(a.config)
-
-
-# def cmd_judge(a):
-#     from src.evaluate import run
-
-#     run(a.config)
 
 p = argparse.ArgumentParser(prog="stardew-rag")
 sub = p.add_subparsers(dest="cmd", required=True)
@@ -85,6 +149,7 @@ for name, fn, extra in [
     ("ingest", cmd_ingest, []),
     ("structure", cmd_structure, []),
     ("chunk", cmd_chunk, []),
+    ("validate", cmd_validate, []),
     ("index", cmd_index, []),
     ("smoke", cmd_smoke, []),
 ]:

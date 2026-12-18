@@ -3,7 +3,8 @@ from src.config import ROOT
 
 SEASONS = ["spring", "summer", "fall", "winter"]
 LOCS = ["ocean", "river", "lake", "mines", "forest"]
-NUM = re.compile(r"\b(profit|total|how many|cost|price)\b", re.I)
+COST_INTENT = re.compile(r"\b(total cost|cost to buy|buy\b.*\bseeds?)\b", re.I)
+PROFIT_INTENT = re.compile(r"\b(profit|sold|sell)\b", re.I)
 DB_PATH = ROOT / "data/structured/stardew.db"
 
 
@@ -16,19 +17,28 @@ def route(q):
         ]
         if v
     }
-    if NUM.search(q) and DB_PATH.exists():
-        m = re.search(r"(\d+)\s+(\w+)", q)
-        if m:
-            n, item = int(m.group(1)), m.group(2).capitalize()
-            with sqlite3.connect(DB_PATH) as con:
-                row = con.execute(
-                    "SELECT seed_price,sell_price FROM crops WHERE name=?", (item,)
-                ).fetchone()
-            if row and row[0] is not None and row[1] is not None:
-                profit = n * (row[1] - row[0])
-                return {
-                    "lookup": f"[L1] {item}: seed {row[0]}g, sells {row[1]}g. "
-                    f"{n} × ({row[1]}−{row[0]}) = {profit}g profit.",
-                    "filters": {},
-                }
+    is_cost = bool(COST_INTENT.search(q))
+    is_profit = bool(PROFIT_INTENT.search(q))
+    m = re.search(r"(\d+)\s+(\w+)", q)
+    if (is_cost ^ is_profit) and m and DB_PATH.exists():
+        n, item = int(m.group(1)), m.group(2).capitalize()
+        with sqlite3.connect(DB_PATH) as con:
+            row = con.execute(
+                "SELECT seed_price,sell_price FROM crops WHERE name=?", (item,)
+            ).fetchone()
+        if not row:
+            print(f"router miss: {item!r} not in crops")
+        elif is_cost and row[0] is not None:
+            cost = n * row[0]
+            return {
+                "lookup": f"[L1] {item}: seed {row[0]}g. {n} × {row[0]} = {cost}g total cost.",
+                "filters": {},
+            }
+        elif is_profit and row[0] is not None and row[1] is not None:
+            profit = n * (row[1] - row[0])
+            return {
+                "lookup": f"[L1] {item}: seed {row[0]}g, sells {row[1]}g. "
+                f"{n} × ({row[1]}−{row[0]}) = {profit}g profit.",
+                "filters": {},
+            }
     return {"lookup": None, "filters": filters}

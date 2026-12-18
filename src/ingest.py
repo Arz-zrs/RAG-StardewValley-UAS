@@ -3,7 +3,22 @@ from src.config import RAW
 
 API = "https://stardewvalleywiki.com/mediawiki/api.php"
 S = requests.Session()
-S.headers["User-Agent"] = "StudentRAG/1.0 (academic; contact: you@mail)"
+S.headers["User-Agent"] = (
+    "StardewRAG/1.0 (academic; https://github.com/Arz-zrs/RAG-StardewValley-UAS)"
+)
+EXTRA_PAGES = [
+    "Crops",
+    "Fish",
+    "Cooking",
+    "Crafting",
+    "Bundles",
+    "Tools",
+    "The Mines",
+    "Island Trader",
+    "Banana",
+    "Coffee Bean",
+    "Abigail",
+]
 CATS = [
     "Crops",
     "Fish",
@@ -38,6 +53,9 @@ def cat_members(cat):
             },
             timeout=30,
         ).json()
+        if "query" not in r or "categorymembers" not in r["query"]:
+            print("API WARN", cat, r.get("error", r))
+            return out
         out += [m["title"] for m in r["query"]["categorymembers"]]
         if "continue" not in r:
             return out
@@ -46,17 +64,21 @@ def cat_members(cat):
 
 def run():
     RAW.mkdir(parents=True, exist_ok=True)
-    titles = sorted({t for c in CATS for t in cat_members(c)})
+    titles = sorted({t for c in CATS for t in cat_members(c)} | set(EXTRA_PAGES))
     for i, t in enumerate(titles):
         f = RAW / (t.replace("/", "_") + ".json")
         if f.exists():
             continue
         try:
-            p = S.get(
+            resp = S.get(
                 API,
                 params={"action": "parse", "page": t, "prop": "text", "format": "json"},
                 timeout=30,
-            ).json()["parse"]
+            ).json()
+            if "parse" not in resp:
+                print("SKIP", t, resp.get("error", "missing parse"))
+                continue
+            p = resp["parse"]
             f.write_text(
                 json.dumps(
                     {
