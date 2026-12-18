@@ -4,7 +4,7 @@ from src.config import ROOT
 SEASONS = ["spring", "summer", "fall", "winter"]
 LOCS = ["ocean", "river", "lake", "mines", "forest"]
 NUM = re.compile(r"\b(profit|total|how many|cost|price)\b", re.I)
-con = sqlite3.connect(ROOT / "data/structured/stardew.db")
+DB_PATH = ROOT / "data/structured/stardew.db"
 
 
 def route(q):
@@ -16,14 +16,15 @@ def route(q):
         ]
         if v
     }
-    if NUM.search(q):
+    if NUM.search(q) and DB_PATH.exists():
         m = re.search(r"(\d+)\s+(\w+)", q)
         if m:
             n, item = int(m.group(1)), m.group(2).capitalize()
-            row = con.execute(
-                "SELECT seed_price,sell_price FROM crops WHERE name=?", (item,)
-            ).fetchone()
-            if row:
+            with sqlite3.connect(DB_PATH) as con:
+                row = con.execute(
+                    "SELECT seed_price,sell_price FROM crops WHERE name=?", (item,)
+                ).fetchone()
+            if row and row[0] is not None and row[1] is not None:
                 profit = n * (row[1] - row[0])
                 return {
                     "lookup": f"[L1] {item}: seed {row[0]}g, sells {row[1]}g. "

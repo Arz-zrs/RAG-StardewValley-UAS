@@ -1,8 +1,9 @@
 import json, time
 from src.generate import answer
-from src.config import RESULTS
+from src.config import RESULTS, CONFIGS
 
 def run(cfg="E", rewrite=False):
+    RESULTS.mkdir(parents=True, exist_ok=True)
     show_ctx, history = False, []
     log = (RESULTS / "chat_log.jsonl").open("a", encoding="utf-8")
     print(f"Stardew RAG chat · config {cfg} · /help for commands")
@@ -19,8 +20,12 @@ def run(cfg="E", rewrite=False):
             print("/config A-E · /ctx · /quit")
             continue
         if q.startswith("/config"):
-            cfg = q.split()[-1].upper()
-            print("config:", cfg)
+            parts = q.split()
+            if len(parts) == 2 and parts[1].upper() in CONFIGS:
+                cfg = parts[1].upper()
+                print("config:", cfg)
+            else:
+                print(f"usage: /config <{'|'.join(CONFIGS)}>")
             continue
         if q == "/ctx":
             show_ctx = not show_ctx

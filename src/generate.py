@@ -38,6 +38,7 @@ def answer(q, config="E"):
     return text, lookup + [h["text"] for h in hits], [h["chunk_id"] for h in hits]
 
 def run(configs="ABCDE"):
+    RESULTS.mkdir(parents=True, exist_ok=True)
     tests = list(csv.DictReader((ROOT / "testset.csv").open(encoding="utf-8")))
     gold = {}
     for name in ("typed", "fixed"):

@@ -12,10 +12,7 @@ def windows(text, size=350, overlap=50):
         raise ValueError("size must exceed overlap")
     w = text.split()
     for i in range(0, len(w), size - overlap):
-        win = w[i : i + size]
-        if i and len(win) < 60:
-            continue
-        yield " ".join(win)
+        yield " ".join(w[i : i + size])
 
 
 def row_sentences(tbl, title):
@@ -56,6 +53,8 @@ def chunk_page(doc):
         n += 1
 
     for tbl in soup.find_all("table"):
+        if tbl.find_parent("table"):
+            continue
         rows = list(row_sentences(tbl, doc["title"]))
         tbl.decompose()
         if not rows:
@@ -74,7 +73,7 @@ def chunk_page(doc):
             if keyed:  # filters from THIS row only
                 for k, v in grp[0][0].items():
                     if k.lower() in FILTER_KEYS and v:
-                        meta[k.lower()] = v
+                        meta[k.lower()] = v.lower()
             add(
                 "recipe" if recipe else "table_row",
                 "\n".join(s for _, s in grp),
@@ -83,8 +82,15 @@ def chunk_page(doc):
 
     for h in soup.find_all(["h2", "h3"]):
         sec, parts = h.get_text(" ", strip=True), []
-        for s in h.find_next_siblings():
-            if s.name in ("h2", "h3"):
+        anchor = (
+            h.parent
+            if h.parent and h.parent.name == "div" and "mw-heading" in h.parent.get("class", [])
+            else h
+        )
+        for s in anchor.find_next_siblings():
+            if s.name in ("h2", "h3") or (
+                s.name == "div" and "mw-heading" in s.get("class", [])
+            ):
                 break  # STOP at next heading
             if s.name != "table":
                 parts.append(s.get_text(" ", strip=True))

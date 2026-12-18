@@ -10,6 +10,9 @@ def loaded():
         return None                      # endpoint shape varies; degrade to a warning
 
 def ensure(want, forbid):
+    if not want:
+        raise SystemExit("Model env var is not set in .env")
+    forbid = [f for f in forbid if f]
     ls = loaded()
     if ls is None:
         print("WARN: cannot query residency; confirm manually with `lms ps`."); return

@@ -16,26 +16,36 @@ from src.config import JUDGE_MODEL, EMB_MODEL, RESULTS, LLM_BASE, DEVICE
 
 NAMES = ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
 METRICS = [faithfulness, answer_relevancy, context_precision, context_recall]
-judge = LangchainLLMWrapper(
-    ChatOpenAI(
-        base_url=LLM_BASE,
-        api_key="lm-studio",
-        model=JUDGE_MODEL,
-        temperature=0,
-        timeout=600,
-    )
-)
-jemb = LangchainEmbeddingsWrapper(
-    HuggingFaceEmbeddings(
-        model_name=EMB_MODEL,
-        model_kwargs={"device": DEVICE},
-        encode_kwargs={"normalize_embeddings": True},
-    )
-)
-RUN = RunConfig(max_workers=1, timeout=600, max_retries=3) 
+RUN = RunConfig(max_workers=1, timeout=600, max_retries=3)
+_judge = None
+_jemb = None
+
+
+def _get_judge_and_emb():
+    global _judge, _jemb
+    if _judge is None:
+        _judge = LangchainLLMWrapper(
+            ChatOpenAI(
+                base_url=LLM_BASE,
+                api_key="lm-studio",
+                model=JUDGE_MODEL,
+                temperature=0,
+                timeout=600,
+            )
+        )
+    if _jemb is None:
+        _jemb = LangchainEmbeddingsWrapper(
+            HuggingFaceEmbeddings(
+                model_name=EMB_MODEL,
+                model_kwargs={"device": DEVICE},
+                encode_kwargs={"normalize_embeddings": True},
+            )
+        )
+    return _judge, _jemb
 
 
 def score(rows):
+    judge, jemb = _get_judge_and_emb()
     ds = Dataset.from_dict(
         {
             "question": [r["question"] for r in rows],
@@ -61,11 +71,14 @@ def nums(s):
 def run(configs="ABCDE"):
     RESULTS.mkdir(parents=True, exist_ok=True)
     for cfg in configs:
+        ans_path = RESULTS / f"answers_{cfg}.jsonl"
+        if not ans_path.exists():
+            print(f"SKIP {cfg}: {ans_path} not found")
+            continue
         rows = [
             json.loads(l)
-            for l in (RESULTS / f"answers_{cfg}.jsonl")
-            .read_text(encoding="utf-8")
-            .splitlines()
+            for l in ans_path.read_text(encoding="utf-8").splitlines()
+            if l.strip()
         ]
         df = score(rows)
         assert len(df) == len(rows)  # ragas preserves input order
@@ -78,7 +91,9 @@ def run(configs="ABCDE"):
                 df.loc[bad.index, c] = retry[c].values
         # custom metrics beyond RAGAS
         df["t4_exact"] = [
-            r["tier"] == "T4" and nums(r["ground_truth"])[0] in nums(r["answer"])
+            r["tier"] == "T4"
+            and bool(nums(r["ground_truth"]))
+            and nums(r["ground_truth"])[0] in nums(r["answer"])
             for r in rows
         ]
         df["hit_at_5"] = [

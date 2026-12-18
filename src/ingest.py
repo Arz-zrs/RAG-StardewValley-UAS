@@ -66,7 +66,8 @@ def run():
                         "html": p["text"]["*"],
                         "fetched_at": time.strftime("%Y-%m-%d"),
                     }
-                )
+                ),
+                encoding="utf-8",
             )
         except Exception as e:
             print("SKIP", t, e)
