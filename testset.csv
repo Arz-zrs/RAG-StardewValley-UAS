@@ -1,14 +1,14 @@
 id,tier,lang,question,ground_truth,expected_source,notes
 1,T1,en,How many days does a Parsnip take to mature?,4 days,Crops,
 2,T2,en,Where and when can you catch a Pufferfish?,"Ocean, Summer, 12pm-4pm, sunny",Fish,
-3,T3,en,Pumpkin Soup ingredients and recipe source?,"Pumpkin + Milk; Farming Level 7",Cooking,multi-hop
+3,T3,en,Pumpkin Soup ingredients and recipe source?,"Pumpkin + Milk; Robin (Mail - 7+ hearts)",Cooking,multi-hop
 4,T4,en,Profit from 10 Parsnip seeds bought at 20g and sold at 35g?,150g,Crops,arithmetic
 5,T5,id,Di mana dan kapan bisa menangkap Pufferfish?,"Ocean, Summer, 12pm-4pm, sunny",Fish,cross-lingual
 6,T5,en,How much does a banana cost?,"Sapling: 5 Magma Caps from Island Trader; fruit sells 150g (base)",Banana,ambiguity; must disambiguate with citation
 7,T1,en,What season do Blueberries grow in?,Summer,Crops,
 8,T1,en,What is Abigail's favorite gem to receive as a Loved gift?,Amethyst,Abigail,
 9,T1,en,Which tool is used to till soil for planting seeds?,Hoe,Tools,
-10,T1,en,How much energy and health does a Field Snack restore?,45 Energy and 20 Health,Crafting,
+10,T1,en,How much energy and health does a Field Snack restore?,45 Energy and 18 Health,Crafting,
 11,T2,en,Where and when can you catch a Catfish?,"River or Secret Woods, Spring/Fall (and Summer in Secret Woods), 6am-12am, rainy",Fish,
 12,T2,en,"Where can you catch a Sturgeon in Winter, and during what hours?","Mountain Lake, Summer and Winter, 6am-7pm, any weather",Fish,
 13,T2,en,What items are required for the Spring Foraging Bundle?,"Wild Horseradish, Daffodil, Leek, Dandelion",Bundles,

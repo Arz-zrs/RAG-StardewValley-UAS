@@ -22,10 +22,16 @@ def row_sentences(tbl, title):
     heads = [c.get_text(" ", strip=True) for c in rows[0].find_all(["th", "td"])]
     for tr in rows[1:]:
         cells = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
-        if len(cells) == len(heads) and any(cells):
+        if not any(cells):
+            continue
+        if len(cells) == len(heads):
             yield dict(zip(heads, cells)), f"{title} — " + ", ".join(
                 f"{h}: {v}" for h, v in zip(heads, cells)
             )
+        elif len(heads) == 1 and len(cells) == 2:
+            yield {cells[0]: cells[1]}, f"{title} — {cells[0]}: {cells[1]}"
+        else:
+            yield {}, f"{title} — " + ", ".join(c for c in cells if c)
 
 
 def chunk_page(doc):

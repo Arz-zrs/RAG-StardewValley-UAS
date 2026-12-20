@@ -1,0 +1,16 @@
+{
+  "pages": 188,
+  "typed_total": 3573,
+  "fixed_total": 1232,
+  "by_type": {
+    "table_row": 1052,
+    "prose": 1720,
+    "recipe": 759,
+    "entity_list": 42
+  },
+  "pct_table_derived": 50.7,
+  "pct_chunks_with_numbers": 64.7,
+  "numeric_density": 5.28,
+  "unique_entities": 188,
+  "multi_constraint_rows": 30
+}
