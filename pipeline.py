@@ -5,9 +5,14 @@ def cmd_check(_):
     import os, requests, torch
     from src.config import LLM_BASE, GEN_MODEL, DEVICE
 
-    ids = [
-        m["id"] for m in requests.get(LLM_BASE + "/models", timeout=5).json()["data"]
-    ]
+    try:
+        resp = requests.get(LLM_BASE + "/models", timeout=5)
+        resp.raise_for_status()
+        ids = [m["id"] for m in resp.json()["data"]]
+    except requests.exceptions.RequestException as e:
+        raise SystemExit(
+            f"Cannot reach LM Studio at {LLM_BASE} ({e}). Start LM Studio Local Server and retry."
+        )
     print("server models:", ids)
     assert GEN_MODEL in ids, "RAG_GEN_MODEL must match an id above"
     print(
@@ -86,12 +91,18 @@ def cmd_validate(_):
         errors.append(f"Missing {db_path}")
     else:
         with sqlite3.connect(db_path) as con:
-            for item in ("Parsnip", "Cauliflower", "Kale", "Potato", "Melon"):
-                row = con.execute(
-                    "SELECT seed_price, sell_price FROM crops WHERE name=?", (item,)
-                ).fetchone()
-                if not row or row[0] is None or row[1] is None:
-                    errors.append(f"SQLite crops missing valid prices for {item}")
+            has_crops = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='crops'"
+            ).fetchone()
+            if not has_crops:
+                errors.append("SQLite missing 'crops' table (run ingest + structure first)")
+            else:
+                for item in ("Parsnip", "Cauliflower", "Kale", "Potato", "Melon"):
+                    row = con.execute(
+                        "SELECT seed_price, sell_price FROM crops WHERE name=?", (item,)
+                    ).fetchone()
+                    if not row or row[0] is None or row[1] is None:
+                        errors.append(f"SQLite crops missing valid prices for {item}")
 
     if errors:
         for e in errors:

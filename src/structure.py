@@ -38,6 +38,30 @@ def _pick_table(html, table):
 
 
 def _extract_gifts():
+    gd = ROOT / "data/gamedata/Data"
+    if (gd / "NPCGiftTastes.json").exists() and (gd / "Objects.json").exists():
+        objs = json.loads((gd / "Objects.json").read_text(encoding="utf-8"))
+        tastes = json.loads((gd / "NPCGiftTastes.json").read_text(encoding="utf-8"))
+        rows = []
+        # Game-data order: love, like, dislike, hate, neutral
+        gd_tastes = ("loved", "liked", "disliked", "hated", "neutral")
+        for villager, raw in tastes.items():
+            if villager.startswith("Universal_"):
+                tokens = raw.split()
+                taste = villager.split("_", 1)[1].lower()
+                for tok in tokens:
+                    name = objs.get(tok, {}).get("Name", tok)
+                    rows.append((villager, taste, name))
+                continue
+            parts = raw.split("/")
+            for i, taste in enumerate(gd_tastes):
+                idx = i * 2 + 1
+                if idx < len(parts):
+                    for tok in parts[idx].split():
+                        name = objs.get(tok, {}).get("Name", tok)
+                        rows.append((villager, taste, name))
+        return pd.DataFrame(rows, columns=["villager", "taste", "item"])
+
     rows = []
     for f in sorted(RAW.glob("*.json")):
         doc = json.loads(f.read_text(encoding="utf-8"))

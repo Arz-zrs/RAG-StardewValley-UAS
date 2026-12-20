@@ -4,5 +4,7 @@ db/
 data/raw/
 data/chunks/
 data/structured/
+data/html/
+data/gamedata/
 __pycache__/
 *.log
