@@ -4,9 +4,9 @@ from src.llm import chat
 from src.retrieve import retrieve
 from src.router import route
 
-SYS = """You are a Stardew Valley assistant. Answer ONLY from the numbered context.
-Cite sources like [1] or [L1]. Copy numbers exactly. If the answer is not in the
-context, say it is not in your knowledge base. Answer in the question's language."""
+SYS = """You are a Stardew Valley assistant. Answer ONLY from the provided context.
+Cite sources inline at the end of claims using the exact tag from the context: [source: file, chunk n] (for example, [source: Fish.json, chunk Fish_t0] or [source: stardew.db, chunk L1]).
+Copy numbers exactly. If the answer is not in the context, say it is not in your knowledge base. Answer in the question's language."""
 
 
 def answer(q, config="E"):
@@ -20,10 +20,12 @@ def answer(q, config="E"):
         rerank=cfg["rerank"],
         filters=filters,
     )
-    lookup = [r["lookup"]] if r["lookup"] else []
+    lookup = [f"[source: stardew.db, chunk L1]\n{r['lookup']}"] if r["lookup"] else []
     ctx = lookup + [
-        f"[{i+1}] ({h['page_title']} · {h.get('section','')})\n{h['text']}"
-        for i, h in enumerate(hits)
+        f"[source: {h['page_title'].replace('/', '_')}.json, chunk {h['chunk_id']}]"
+        + (f" ({h['section']})" if h.get("section") else "")
+        + f"\n{h['text']}"
+        for h in hits
     ]
     text = chat(
         [
