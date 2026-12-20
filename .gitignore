@@ -1,5 +1,6 @@
 .env
 .venv/
+.hf-cache/
 db/
 data/raw/
 data/chunks/

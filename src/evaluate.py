@@ -10,9 +10,17 @@ from ragas.metrics import (
 from ragas.llms import LangchainLLMWrapper
 from ragas.embeddings import LangchainEmbeddingsWrapper
 from ragas.run_config import RunConfig  # if ImportError: from ragas import RunConfig
-from langchain_openai import ChatOpenAI
+from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_huggingface import HuggingFaceEmbeddings
-from src.config import JUDGE_MODEL, EMB_MODEL, RESULTS, LLM_BASE, DEVICE
+from src.config import (
+    JUDGE_MODEL,
+    EMB_MODEL,
+    LM_EMB_MODEL,
+    EMBED_BACKEND,
+    RESULTS,
+    LLM_BASE,
+    DEVICE,
+)
 
 NAMES = ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
 METRICS = [faithfulness, answer_relevancy, context_precision, context_recall]
@@ -34,13 +42,23 @@ def _get_judge_and_emb():
             )
         )
     if _jemb is None:
-        _jemb = LangchainEmbeddingsWrapper(
-            HuggingFaceEmbeddings(
-                model_name=EMB_MODEL,
-                model_kwargs={"device": DEVICE},
-                encode_kwargs={"normalize_embeddings": True},
+        if EMBED_BACKEND == "lmstudio":
+            _jemb = LangchainEmbeddingsWrapper(
+                OpenAIEmbeddings(
+                    base_url=LLM_BASE,
+                    api_key="lm-studio",
+                    model=LM_EMB_MODEL,
+                    check_embedding_ctx_length=False,
+                )
             )
-        )
+        else:
+            _jemb = LangchainEmbeddingsWrapper(
+                HuggingFaceEmbeddings(
+                    model_name=EMB_MODEL,
+                    model_kwargs={"device": DEVICE},
+                    encode_kwargs={"normalize_embeddings": True},
+                )
+            )
     return _judge, _jemb
 
 

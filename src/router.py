@@ -29,16 +29,18 @@ def route(q):
         if not row:
             print(f"router miss: {item!r} not in crops")
         elif is_cost and row[0] is not None:
-            cost = n * row[0]
+            seed = int(row[0])
+            cost = n * seed
             return {
-                "lookup": f"[L1] {item}: seed {row[0]}g. {n} × {row[0]} = {cost}g total cost.",
+                "lookup": f"[L1] {item}: seed {seed}g. {n} × {seed} = {cost}g total cost.",
                 "filters": {},
             }
         elif is_profit and row[0] is not None and row[1] is not None:
-            profit = n * (row[1] - row[0])
+            seed, sell = int(row[0]), int(row[1])
+            profit = n * (sell - seed)
             return {
-                "lookup": f"[L1] {item}: seed {row[0]}g, sells {row[1]}g. "
-                f"{n} × ({row[1]}−{row[0]}) = {profit}g profit.",
+                "lookup": f"[L1] {item}: seed {seed}g, sells {sell}g. "
+                f"{n} × ({sell}−{seed}) = {profit}g profit.",
                 "filters": {},
             }
     return {"lookup": None, "filters": filters}

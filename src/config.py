@@ -8,6 +8,7 @@ JUDGE_MODEL = os.getenv("RAG_JUDGE_MODEL")
 DEVICE      = os.getenv("RAG_DEVICE", "cpu")
 EMBED_BACKEND = os.getenv("RAG_EMBED_BACKEND", "cpu")
 EMB_MODEL    = os.getenv("RAG_EMB_MODEL", "BAAI/bge-m3")
+LM_EMB_MODEL = os.getenv("RAG_LM_EMB_MODEL", "text-embedding-nomic-embed-text-v1.5")
 RERANK_MODEL = os.getenv("RAG_RERANK_MODEL", "BAAI/bge-reranker-v2-m3")
 
 RAW, CHUNKS, DB, RESULTS = (

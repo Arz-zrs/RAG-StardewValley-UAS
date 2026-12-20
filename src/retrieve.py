@@ -1,20 +1,12 @@
 import json, time, numpy as np, chromadb
 from rank_bm25 import BM25Okapi
 from FlagEmbedding import FlagReranker
-from sentence_transformers import SentenceTransformer
-from src.config import CHUNKS, DB, RESULTS, EMB_MODEL, RERANK_MODEL, DEVICE
+from src.config import CHUNKS, DB, RESULTS, RERANK_MODEL
+from src.llm import embed
 
-_emb = None
 _rr = None
 _client = None
 _cache = {}
-
-
-def _get_emb():
-    global _emb
-    if _emb is None:
-        _emb = SentenceTransformer(EMB_MODEL, device=DEVICE)
-    return _emb
 
 
 def _get_rr():
@@ -56,7 +48,7 @@ def retrieve(q, corpus="typed", hybrid=True, rerank=True, filters=None, k=5):
         where = {kk: {"$contains": vv}}
     else:
         where = None
-    q_emb = _get_emb().encode([q], normalize_embeddings=True).tolist()
+    q_emb = embed([q])
     n_res = 20 if hybrid else k
     dense = col.query(query_embeddings=q_emb, n_results=n_res, where=where)["ids"][0]
     if not dense and where is not None:
