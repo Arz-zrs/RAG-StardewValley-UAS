@@ -14,10 +14,10 @@ def run(cfg="E", rewrite=False):
             break
         if not q:
             continue
-        if q in ("/quit", "/exit"):
+        if q.lower() in ("exit", "quit", "/quit", "/exit"):
             break
         if q == "/help":
-            print("/config A-E · /ctx · /quit")
+            print("/config A-E · /ctx · exit")
             continue
         if q.startswith("/config"):
             parts = q.split()
