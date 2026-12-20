@@ -16,12 +16,20 @@ def windows(text, size=350, overlap=50):
 
 
 def row_sentences(tbl, title):
-    rows = tbl.find_all("tr")
+    rows = [tr for tr in tbl.find_all("tr") if tr.find_parent("table") == tbl]
     if not rows:
         return
-    heads = [c.get_text(" ", strip=True) for c in rows[0].find_all(["th", "td"])]
+    heads = [
+        c.get_text(" ", strip=True)
+        for c in rows[0].find_all(["th", "td"])
+        if c.find_parent("tr") == rows[0]
+    ]
     for tr in rows[1:]:
-        cells = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
+        cells = [
+            c.get_text(" ", strip=True)
+            for c in tr.find_all(["td", "th"])
+            if c.find_parent("tr") == tr
+        ]
         if not any(cells):
             continue
         if len(cells) == len(heads):

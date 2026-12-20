@@ -1,16 +1,16 @@
 {
   "pages": 188,
-  "typed_total": 5321,
+  "typed_total": 4358,
   "fixed_total": 1232,
   "by_type": {
-    "table_row": 3040,
+    "table_row": 2107,
     "prose": 1720,
     "entity_list": 42,
-    "recipe": 519
+    "recipe": 489
   },
-  "pct_table_derived": 66.9,
-  "pct_chunks_with_numbers": 67.6,
-  "numeric_density": 12.45,
+  "pct_table_derived": 59.6,
+  "pct_chunks_with_numbers": 67.4,
+  "numeric_density": 8.35,
   "unique_entities": 188,
-  "multi_constraint_rows": 30
+  "multi_constraint_rows": 150
 }

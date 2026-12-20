@@ -149,8 +149,15 @@ def cmd_smoke(_):
         r = route(q)
         hits = retrieve(q, corpus="typed", hybrid=True, rerank=True, filters=r["filters"] or None)
         print(q, "->", [(h["page_title"], h["chunk_type"]) for h in hits])
+        if q == "Where and when can you catch a Pufferfish?":
+            assert any(
+                h["page_title"] == "Fish" and "Pufferfish" in h["text"] for h in hits
+            ), "Expected Fish Pufferfish row"
         if q == "Which fish can be caught in the Ocean in Summer?":
-            assert any("Pufferfish" in h["text"] for h in hits), "Expected Pufferfish via Ocean+Summer filter"
+            assert any(
+                "ocean" in h.get("location", "") and "summer" in h.get("season", "")
+                for h in hits
+            ), "Expected Ocean+Summer filtered table_row"
 
 
 p = argparse.ArgumentParser(prog="stardew-rag")
