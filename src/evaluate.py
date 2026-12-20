@@ -10,6 +10,7 @@ from ragas.metrics import (
 from ragas.llms import LangchainLLMWrapper
 from ragas.embeddings import LangchainEmbeddingsWrapper
 from ragas.run_config import RunConfig  # if ImportError: from ragas import RunConfig
+from langchain_core.messages import SystemMessage
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_huggingface import HuggingFaceEmbeddings
 from src.config import (
@@ -29,15 +30,55 @@ _judge = None
 _jemb = None
 
 
+_JUDGE_SYS = SystemMessage(
+    content=(
+        "You are a strict JSON evaluation assistant. Follow the user prompt's output "
+        "format and examples literally. Output ONLY raw valid JSON (no markdown fences, "
+        'no tool calls, and never wrap responses in {"name": ..., "parameters": ...}).'
+    )
+)
+
+
+def _clean_json_generations(res):
+    for gen in res.generations:
+        text = gen.text.strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I).strip()
+            gen.text = text
+            if getattr(gen, "message", None) is not None:
+                gen.message.content = text
+    return res
+
+
+class _JudgeChatOpenAI(ChatOpenAI):
+    def _prep(self, messages):
+        if not messages or messages[0].type != "system":
+            return [_JUDGE_SYS, *messages]
+        return messages
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        return _clean_json_generations(
+            super()._generate(self._prep(messages), stop=stop, run_manager=run_manager, **kwargs)
+        )
+
+    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
+        return _clean_json_generations(
+            await super()._agenerate(
+                self._prep(messages), stop=stop, run_manager=run_manager, **kwargs
+            )
+        )
+
+
 def _get_judge_and_emb():
     global _judge, _jemb
     if _judge is None:
         _judge = LangchainLLMWrapper(
-            ChatOpenAI(
+            _JudgeChatOpenAI(
                 base_url=LLM_BASE,
                 api_key="lm-studio",
                 model=JUDGE_MODEL,
                 temperature=0,
+                max_tokens=2048,
                 timeout=600,
             )
         )
