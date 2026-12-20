@@ -55,7 +55,6 @@ def run(cfg="E", rewrite=False):
         text, contexts, hits = answer(rq, config=cfg)
         dt = time.time() - t0
         print(f"\n[{cfg} · {dt:.1f}s]\n{text}")
-        print("sources:", hits)
         if show_ctx:
             for i, c in enumerate(contexts):
                 print(f"--- ctx{i+1} ---\n{c[:400]}")

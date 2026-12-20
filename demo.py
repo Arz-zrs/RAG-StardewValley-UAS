@@ -23,10 +23,8 @@ def run(configs=("A", "E")):
             t0 = time.time()
             text, ctx, hits = answer(q, config=cfg)
             dt = time.time() - t0
-            print(f"[{tier}|{cfg}|{dt:.1f}s] {text}\n  sources: {hits}")
-            md.append(
-                f"**{cfg}** ({dt:.1f}s): {text}  \n_sources: {', '.join(hits)}_\n"
-            )
+            print(f"[{tier}|{cfg}|{dt:.1f}s] {text}")
+            md.append(f"**{cfg}** ({dt:.1f}s): {text}\n")
             rows.append(
                 {
                     "tier": tier,
