@@ -1,3 +1,4 @@
 {"ts": "2026-12-20T18:30:25", "query": "Which fish can be caught in the Ocean in Summer?", "corpus": "typed", "filters": {"season": "summer", "location": "ocean"}}
 {"ts": "2026-12-20T18:36:36", "query": "Which fish can be caught in the Ocean in Summer?", "corpus": "typed", "filters": {"season": "summer", "location": "ocean"}}
 {"ts": "2026-12-20T19:07:25", "query": "Which fish can be caught in the Ocean in Summer?", "corpus": "typed", "filters": {"season": "summer", "location": "ocean"}}
+{"ts": "2026-12-20T19:09:29", "query": "Spring Foraging Bundle items", "corpus": "typed", "filters": {"season": "spring"}}
