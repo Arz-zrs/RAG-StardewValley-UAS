@@ -2,10 +2,6 @@
 .venv/
 .hf-cache/
 db/
-data/raw/
-data/chunks/
-data/structured/
-data/html/
-data/gamedata/
+data/
 __pycache__/
 *.log
