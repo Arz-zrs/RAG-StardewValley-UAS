@@ -121,8 +121,7 @@ The knowledge base is built from two manually collected local sources:
    - Saved page files live in `data/html/` (for example
      `Banana - Stardew Valley Wiki.html`, `Cooking - Stardew Valley Wiki.html`).
    - During `python pipeline.py ingest`, local HTML files are converted into
-     `data/raw/*.json`. If no local HTML files are present, the ingester falls back
-     to fetching pages from the wiki API.
+     `data/raw/*.json`. 
    - The raw JSON is then parsed directly by the chunker (`typed` and `fixed`
      corpora) and by the structured extractor where applicable.
 
