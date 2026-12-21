@@ -1,126 +1,131 @@
-import json, re
-from datasets import Dataset
-from ragas import evaluate
-from ragas.metrics import (
-    faithfulness,
-    answer_relevancy,
-    context_precision,
-    context_recall,
+import asyncio, json, logging, os, re
+import instructor
+import pandas as pd
+from openai import OpenAI
+from tqdm.auto import tqdm
+from ragas.embeddings.base import BaseRagasEmbedding
+from ragas.llms import llm_factory
+from ragas.metrics.collections import (
+    AnswerRelevancy,
+    ContextPrecision,
+    ContextRecall,
+    Faithfulness,
 )
-from ragas.llms import LangchainLLMWrapper
-from ragas.embeddings import LangchainEmbeddingsWrapper
-from ragas.run_config import RunConfig  # if ImportError: from ragas import RunConfig
-from langchain_core.messages import SystemMessage
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-from langchain_huggingface import HuggingFaceEmbeddings
-from src.config import (
-    JUDGE_MODEL,
-    EMB_MODEL,
-    LM_EMB_MODEL,
-    EMBED_BACKEND,
-    RESULTS,
-    LLM_BASE,
-    DEVICE,
-)
+from src.config import JUDGE_MODEL, RESULTS, LLM_BASE
+from src.llm import embed
 
 NAMES = ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
-METRICS = [faithfulness, answer_relevancy, context_precision, context_recall]
-RUN = RunConfig(max_workers=1, timeout=600, max_retries=3)
+JUDGE_MAX_TOKENS = int(os.getenv("RAG_JUDGE_MAX_TOKENS", "4096"))
 _judge = None
 _jemb = None
+_metrics = None
+logger = logging.getLogger(__name__)
 
 
-_JUDGE_SYS = SystemMessage(
-    content=(
-        "You are a strict JSON evaluation assistant. Follow the user prompt's output "
-        "format and examples literally. Output ONLY raw valid JSON (no markdown fences, "
-        'no tool calls, and never wrap responses in {"name": ..., "parameters": ...}).'
-    )
+class _AppEmbeddings(BaseRagasEmbedding):
+    def embed_text(self, text, **kwargs):
+        return embed([text])[0]
+
+    def embed_texts(self, texts, **kwargs):
+        return embed(texts)
+
+    async def aembed_text(self, text, **kwargs):
+        return await asyncio.to_thread(self.embed_text, text)
+
+    async def aembed_texts(self, texts, **kwargs):
+        return await asyncio.to_thread(self.embed_texts, texts)
+
+
+_JUDGE_SYS = (
+    "You are a strict JSON evaluation assistant. Output ONLY raw valid JSON "
+    "matching the requested schema. Never wrap responses in "
+    '{"name": ..., "parameters": ...}.'
 )
-
-
-def _clean_json_generations(res):
-    for gen in res.generations:
-        text = gen.text.strip()
-        if text.startswith("```"):
-            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I).strip()
-            gen.text = text
-            if getattr(gen, "message", None) is not None:
-                gen.message.content = text
-    return res
-
-
-class _JudgeChatOpenAI(ChatOpenAI):
-    def _prep(self, messages):
-        if not messages or messages[0].type != "system":
-            return [_JUDGE_SYS, *messages]
-        return messages
-
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        return _clean_json_generations(
-            super()._generate(self._prep(messages), stop=stop, run_manager=run_manager, **kwargs)
-        )
-
-    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
-        return _clean_json_generations(
-            await super()._agenerate(
-                self._prep(messages), stop=stop, run_manager=run_manager, **kwargs
-            )
-        )
 
 
 def _get_judge_and_emb():
     global _judge, _jemb
     if _judge is None:
-        _judge = LangchainLLMWrapper(
-            _JudgeChatOpenAI(
-                base_url=LLM_BASE,
-                api_key="lm-studio",
-                model=JUDGE_MODEL,
-                temperature=0,
-                max_tokens=2048,
-                timeout=600,
-            )
+        _judge = llm_factory(
+            JUDGE_MODEL,
+            client=OpenAI(base_url=LLM_BASE, api_key="lm-studio"),
+            mode=instructor.Mode.JSON_SCHEMA,
+            temperature=0,
+            max_tokens=JUDGE_MAX_TOKENS,
+            system_prompt=_JUDGE_SYS,
         )
     if _jemb is None:
-        if EMBED_BACKEND == "lmstudio":
-            _jemb = LangchainEmbeddingsWrapper(
-                OpenAIEmbeddings(
-                    base_url=LLM_BASE,
-                    api_key="lm-studio",
-                    model=LM_EMB_MODEL,
-                    check_embedding_ctx_length=False,
-                )
-            )
-        else:
-            _jemb = LangchainEmbeddingsWrapper(
-                HuggingFaceEmbeddings(
-                    model_name=EMB_MODEL,
-                    model_kwargs={"device": DEVICE},
-                    encode_kwargs={"normalize_embeddings": True},
-                )
-            )
+        _jemb = _AppEmbeddings()
     return _judge, _jemb
 
 
-def score(rows):
-    judge, jemb = _get_judge_and_emb()
-    ds = Dataset.from_dict(
-        {
-            "question": [r["question"] for r in rows],
-            "contexts": [r["contexts"] for r in rows],
-            "answer": [r["answer"] for r in rows],
-            "ground_truth": [r["ground_truth"] for r in rows],
+def _get_metrics():
+    global _metrics
+    if _metrics is None:
+        judge, jemb = _get_judge_and_emb()
+        _metrics = {
+            "faithfulness": Faithfulness(llm=judge),
+            "answer_relevancy": AnswerRelevancy(
+                llm=judge, embeddings=jemb, strictness=3
+            ),
+            "context_precision": ContextPrecision(llm=judge),
+            "context_recall": ContextRecall(llm=judge),
         }
-    )
-    return evaluate(
-        ds,
-        metrics=METRICS,
-        llm=judge,
-        embeddings=jemb,
-        run_config=RUN,
-        show_progress=True,
-    ).to_pandas()
+    return _metrics
+
+
+async def _score_row(metrics, row):
+    values = {}
+    for name in NAMES:
+        metric = metrics[name]
+        try:
+            if name == "faithfulness":
+                res = await metric.ascore(
+                    user_input=row["question"],
+                    response=row["answer"],
+                    retrieved_contexts=row["contexts"],
+                )
+            elif name == "answer_relevancy":
+                res = await metric.ascore(
+                    user_input=row["question"],
+                    response=row["answer"],
+                )
+            elif name == "context_precision":
+                res = await metric.ascore(
+                    user_input=row["question"],
+                    reference=row["ground_truth"],
+                    retrieved_contexts=row["contexts"],
+                )
+            else:
+                res = await metric.ascore(
+                    user_input=row["question"],
+                    retrieved_contexts=row["contexts"],
+                    reference=row["ground_truth"],
+                )
+            values[name] = res.value
+        except Exception as exc:
+            logger.error(
+                "Row %s metric %s failed: %s(%s)",
+                row.get("id"),
+                name,
+                type(exc).__name__,
+                exc,
+            )
+            values[name] = float("nan")
+    return values
+
+
+async def _score_rows(rows):
+    metrics = _get_metrics()
+    results = []
+    for row in tqdm(rows, desc="Evaluating"):
+        results.append(await _score_row(metrics, row))
+    return results
+
+
+def score(rows):
+    results = asyncio.run(_score_rows(rows))
+    return pd.DataFrame(results, columns=NAMES)
 
 
 def nums(s):
@@ -140,10 +145,10 @@ def run(configs="ABCDE"):
             if l.strip()
         ]
         df = score(rows)
-        assert len(df) == len(rows)  # ragas preserves input order
+        assert len(df) == len(rows)
         df.insert(0, "id", [r["id"] for r in rows])
         df["tier"] = [r["tier"] for r in rows]
-        bad = df[df[NAMES].isna().any(axis=1)]  # judge parse failures → one retry
+        bad = df[df[NAMES].isna().any(axis=1)]  # judge failures -> one retry
         if len(bad):
             retry = score([rows[i] for i in bad.index])
             for c in NAMES:
