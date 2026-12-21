@@ -3,5 +3,6 @@
 .hf-cache/
 db/
 data/
+results/
 __pycache__/
 *.log
