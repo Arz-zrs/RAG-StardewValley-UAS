@@ -148,7 +148,7 @@ All pipeline stages are available through `pipeline.py`:
 | Command | Purpose | Main outputs |
 |---|---|---|
 | `python pipeline.py check` | Check LM Studio connectivity and configured model IDs | Console report |
-| `python pipeline.py ingest` | Import manually saved HTML from `data/html/` into `data/raw/` (or scrape the wiki if no local HTML exists) | `data/raw/*.json` |
+| `python pipeline.py ingest` | Import manually saved HTML from `data/html/` into `data/raw/` | `data/raw/*.json` |
 | `python pipeline.py structure` | Extract structured tables from game files (`data/gamedata/Data/`) and wiki HTML | `data/structured/stardew.db` |
 | `python pipeline.py chunk` | Build both chunk corpora and corpus statistics | `data/chunks/typed.jsonl`, `data/chunks/fixed.jsonl`, `results/corpus_stats.json` |
 | `python pipeline.py index` | Embed chunks and populate ChromaDB collections | `db/` collections `typed` and `fixed` |
