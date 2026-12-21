@@ -321,7 +321,32 @@ ignored by git.
 - **Stale scores after test set/code changes:** update the stored `ground_truth` in
   `answers_{cfg}.jsonl` and rerun `python judge.py --config <CFG>`.
 
-## Disclaimer
+## Attribution & Disclaimer
 
-This is an unofficial educational/research project. Stardew Valley and its wiki
-content belong to their respective owners (ConcernedApe and wiki contributors).
+### Stardew Valley Wiki content
+
+The wiki content used in this project — the manually saved pages in `data/html/`
+and the derived files in `data/raw/`, `data/chunks/`, and generated answers — is
+adapted from the [Stardew Valley Wiki](https://stardewvalleywiki.com/), licensed
+under the
+[Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported License (CC BY-NC-SA 3.0)](https://creativecommons.org/licenses/by-nc-sa/3.0/).
+
+- **Source:** [Stardew Valley Wiki](https://stardewvalleywiki.com/), contributed
+  to by the Stardew Valley Wiki community.
+- **License:** [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).
+- **Changes:** Wiki pages were manually saved as HTML, parsed into JSON, split into
+  retrieval chunks, embedded, and used as context for generated answers. Generated
+  answers may quote or paraphrase the original wiki text.
+- **Attribution:** “Stardew Valley Wiki contributors, Stardew Valley Wiki,
+  CC BY-NC-SA 3.0.”
+
+This license applies to the wiki-derived content. It does not replace the licenses
+of third-party software dependencies used by this project.
+
+### Game data and trademarks
+
+Stardew Valley game data extracted from XNB files, along with Stardew Valley names
+and assets, belongs to ConcernedApe and their respective owners. This is an
+unofficial, non-commercial educational/research project and is not affiliated with
+or endorsed by ConcernedApe or the Stardew Valley Wiki.
+
