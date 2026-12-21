@@ -208,9 +208,24 @@ The test set is in `testset.csv`:
 
 - 25 questions: 5 per tier (`T1`–`T5`)
 - 22 English and 3 Indonesian questions
-- Tiers cover basic lookup, filtered lookup, multi-hop, arithmetic, and cross-lingual/ambiguous questions
-- Row `6` intentionally tests ambiguity and requires disambiguation with citations:
+- The tiers are designed to test progressively harder retrieval and reasoning
+  behavior:
+
+| Tier | Count | Focus | What it tests | Test IDs |
+|---|---:|---|---|---|
+| `T1` | 5 | Basic single-fact lookup | Retrieve the right page/chunk and extract one direct fact (e.g., growth time, season, favorite gift, tool use, energy/health). | 1, 7, 8, 9, 10 |
+| `T2` | 5 | Multi-constraint retrieval | Combine multiple conditions from the question and context, such as location, season, time, weather, bundle items, or mine floor ranges. | 2, 11, 12, 13, 14 |
+| `T3` | 5 | Multi-hop / multi-part questions | Combine information across pages or sections, such as recipe/crafting ingredients plus recipe source, unlock level, or restored energy/health. | 3, 15, 16, 17, 18 |
+| `T4` | 5 | Arithmetic reasoning | Retrieve prices and compute a profit or total cost. The router can answer numeric crop cost/profit queries via SQLite lookup; `t4_exact` checks the expected numeric result. | 4, 19, 20, 21, 22 |
+| `T5` | 5 | Cross-lingual and ambiguity handling | Three Indonesian questions against the English corpus, plus two ambiguous cost questions that require disambiguating multiple meanings and citing sources. | 5, 6, 23, 24, 25 |
+
+`T5` ambiguity examples:
+
+- ID `6`: `"How much does a banana cost?"` can refer to the sapling purchase cost
+  or the fruit sell price; expected answer:
   `"Sapling: 5 Dragon Teeth from Island Trader; fruit sells 150g (base)"`
+- ID `25`: `"How much does a Coffee Bean cost or sell for?"` can refer to the
+  Traveling Cart price or the base sell price.
 
 ### Metrics
 
