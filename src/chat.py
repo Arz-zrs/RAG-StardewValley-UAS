@@ -17,7 +17,18 @@ def run(cfg="E", rewrite=False):
         if q.lower() in ("exit", "quit", "/quit", "/exit"):
             break
         if q == "/help":
-            print("/config A-E · /ctx · exit")
+            print(
+                "commands:\n"
+                "  /config <A-E>  change retrieval config for later questions:\n"
+                "    A  fixed chunks, dense retrieval only (naive baseline)\n"
+                "    B  fixed chunks, dense + BM25 hybrid (RRF)\n"
+                "    C  typed chunks, dense + BM25 hybrid (RRF)\n"
+                "    D  typed chunks, hybrid + cross-encoder rerank\n"
+                "    E  D + metadata filters + SQLite crop lookup (default)\n"
+                "  /ctx           toggle printing retrieved context chunks for each answer\n"
+                "  exit / quit    leave chat\n"
+                "  /help          show this help"
+            )
             continue
         if q.startswith("/config"):
             parts = q.split()
