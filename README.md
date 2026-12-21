@@ -1,0 +1,328 @@
+# Stardew Valley RAG
+
+A local Retrieval-Augmented Generation (RAG) pipeline and evaluation harness for the
+[Stardew Valley Wiki](https://stardewvalleywiki.com/). The project compares five
+retrieval/chunking configurations (`A`–`E`) on a 25-question test set using local
+models served by LM Studio.
+
+## Features
+
+- **Two chunking strategies**
+  - `fixed` — naive overlapping word windows (baseline)
+  - `typed` — structure-aware chunks: table rows, recipes, entity lists, and prose windows
+- **Retrieval**
+  - Dense search with ChromaDB
+  - Sparse search with BM25
+  - Hybrid fusion using Reciprocal Rank Fusion (RRF)
+  - Optional `BAAI/bge-reranker-v2-m3` reranking
+- **Structured lookup**
+  - SQLite database of crops, fish, recipes, bundles, and villager gifts
+  - Router handles numeric crop cost/profit questions deterministically
+- **Generation**
+  - Local OpenAI-compatible chat model via LM Studio
+  - Answers grounded in retrieved context with inline citations
+- **Evaluation**
+  - Ragas metrics: faithfulness, answer relevancy, context precision, context recall
+  - Custom metrics: `t4_exact` and `hit_at_5`
+  - Paired bootstrap comparison report between configurations
+- **Interfaces**
+  - Interactive menu, interactive chat, demo transcript generation, batch evaluation
+
+## Requirements
+
+- Python 3.11 (the project is tested with a local `.venv`)
+- [LM Studio](https://lmstudio.ai/) running its OpenAI-compatible local server
+  (`http://localhost:1234/v1` by default)
+- Recommended local models:
+  - Generator: `qwen2.5-7b-instruct`
+  - Judge: `meta-llama-3.1-8b-instruct`
+  - Embedding: `text-embedding-bge-m3` (LM Studio) or `BAAI/bge-m3`
+    (local `sentence-transformers` backend)
+  - Reranker: `BAAI/bge-reranker-v2-m3` (downloaded through `FlagEmbedding`)
+
+The pipeline is designed to run on modest hardware (8 GB VRAM / 16 GB RAM):
+embeddings and reranking can run on CPU while the chat models run in LM Studio.
+
+## Setup
+
+```powershell
+# 1. Create and activate a virtual environment
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Create local configuration
+Copy-Item .env.example .env
+```
+
+Edit `.env` and make sure the model IDs match the IDs shown in LM Studio
+(`GET /v1/models` or `lms ps`).
+
+### Key environment variables
+
+| Variable | Description | Example |
+|---|---|---|
+| `RAG_LLM_BASE_URL` | OpenAI-compatible server URL | `http://localhost:1234/v1` |
+| `RAG_GEN_MODEL` | Answer generation model | `qwen2.5-7b-instruct` |
+| `RAG_JUDGE_MODEL` | Ragas judge model | `meta-llama-3.1-8b-instruct` |
+| `RAG_EMBED_BACKEND` | Embedding backend: `lmstudio` or `cpu` | `lmstudio` |
+| `RAG_LM_EMB_MODEL` | Embedding model served by LM Studio | `text-embedding-bge-m3` |
+| `RAG_EMB_MODEL` | Local sentence-transformers embedding model | `BAAI/bge-m3` |
+| `RAG_RERANK_MODEL` | Cross-encoder reranker | `BAAI/bge-reranker-v2-m3` |
+| `RAG_DEVICE` | Device for local embedder/reranker | `cpu` |
+| `RAG_JUDGE_MAX_TOKENS` | Max output tokens for judge calls | `4096` (default) |
+| `OPENAI_BASE_URL` / `OPENAI_API_KEY` | Local-server guardrail so stray OpenAI clients never call a remote API | `http://localhost:1234/v1` / `lm-studio` |
+
+## Quick Start
+
+Run the interactive menu:
+
+```powershell
+python main.py
+```
+
+Menu options:
+
+| Option | Action |
+|---:|---|
+| `1` | Chat (interactive) |
+| `2` | Demo (generate answers for configs `A`–`E` and write demo transcript) |
+| `3` | Judge & Report (score answers with Ragas and generate comparison report) |
+| `4` | Report only (rebuild report from existing score CSVs) |
+| `0` | Exit |
+
+Direct commands:
+
+```powershell
+# Interactive chat (default config E)
+python main.py --chat --config E
+
+# Chat with follow-up question rewriting
+python main.py --chat --config E --rewrite
+
+# Generate answers/test outputs for selected configs
+python demo.py --configs ABCDE
+python demo.py --configs A,C
+
+# Score answers and build report
+python judge.py --config ABCDE
+
+# Rebuild report only
+python judge.py --report-only
+```
+
+## Data Sources
+
+The knowledge base is built from two manually collected local sources:
+
+1. **Stardew Valley Wiki pages saved as HTML**
+   - Saved page files live in `data/html/` (for example
+     `Banana - Stardew Valley Wiki.html`, `Cooking - Stardew Valley Wiki.html`).
+   - During `python pipeline.py ingest`, local HTML files are converted into
+     `data/raw/*.json`. If no local HTML files are present, the ingester falls back
+     to fetching pages from the wiki API.
+   - The raw JSON is then parsed directly by the chunker (`typed` and `fixed`
+     corpora) and by the structured extractor where applicable.
+
+2. **Stardew Valley game files extracted from XNB to JSON**
+   - The relevant game data files (for example `Crops.json`, `Objects.json`,
+     `Bundles.json`, `NPCGiftTastes.json`) are extracted from the game's XNB
+     assets and stored in `data/gamedata/Data/`.
+   - `python pipeline.py structure` prefers these game-data files when available
+     for crops, bundles, and villager gift tastes, producing `data/structured/stardew.db`.
+   - Wiki tables are used for structured data not present in the extracted game
+     files (such as fish and cooking recipes).
+
+The supplied dataset already contains the collected `data/html/` and
+`data/gamedata/` inputs, so the pipeline can be run offline without re-downloading
+the wiki.
+Because the data is manually curated, update `data/html/` or `data/gamedata/`
+and rerun the relevant pipeline stages when the underlying game version or wiki
+content changes.
+
+## Data Pipeline
+
+All pipeline stages are available through `pipeline.py`:
+
+| Command | Purpose | Main outputs |
+|---|---|---|
+| `python pipeline.py check` | Check LM Studio connectivity and configured model IDs | Console report |
+| `python pipeline.py ingest` | Import manually saved HTML from `data/html/` into `data/raw/` (or scrape the wiki if no local HTML exists) | `data/raw/*.json` |
+| `python pipeline.py structure` | Extract structured tables from game files (`data/gamedata/Data/`) and wiki HTML | `data/structured/stardew.db` |
+| `python pipeline.py chunk` | Build both chunk corpora and corpus statistics | `data/chunks/typed.jsonl`, `data/chunks/fixed.jsonl`, `results/corpus_stats.json` |
+| `python pipeline.py index` | Embed chunks and populate ChromaDB collections | `db/` collections `typed` and `fixed` |
+| `python pipeline.py validate` | Validate test set structure and expected source pages | Console checks |
+| `python pipeline.py smoke` | Smoke-test router and retrieval | Console assertions |
+
+The current corpus statistics (`results/corpus_stats.json`) are roughly:
+
+- 202 wiki pages
+- 4,428 typed chunks
+- 1,254 fixed chunks
+- ~59.7% of typed chunks derived from tables/recipes
+
+### Query flow
+
+```text
+Question
+  → router (optional structured crop/cost lookup + metadata filters)
+  → retriever (dense Chroma + BM25 RRF, optional reranker, top-k = 5)
+  → generator (Qwen via LM Studio, answer only from context + citations)
+  → answers_{cfg}.jsonl
+  → Ragas judge (Llama via LM Studio)
+  → scores_{cfg}.csv
+  → report (summary + paired bootstrap deltas)
+```
+
+Citations use the following inline format:
+
+```text
+[source: 'Banana.json', chunk: 'Banana_t0']
+[source: 'stardew.db', chunk: 'L1']
+```
+
+## Configurations
+
+Configurations are defined in `src/config.py`:
+
+| Config | Corpus | Hybrid | Rerank | Structured lookup |
+|---|---|---|---|---|
+| `A` | `fixed` | No | No | No |
+| `B` | `fixed` | Yes | No | No |
+| `C` | `typed` | Yes | No | No |
+| `D` | `typed` | Yes | Yes | No |
+| `E` | `typed` | Yes | Yes | Yes |
+
+Notes:
+
+- The `lookup` router only triggers on numeric crop cost/profit questions such as
+  `"Profit from 10 Parsnip seeds bought at 20g and sold at 35g?"`.
+  General questions like `"How much does a banana cost?"` use retrieval only.
+- Typed corpus retrieval applies metadata filters for season/location when the router
+  detects them in the question.
+
+## Evaluation
+
+The test set is in `testset.csv`:
+
+- 25 questions: 5 per tier (`T1`–`T5`)
+- 22 English and 3 Indonesian questions
+- Tiers cover basic lookup, filtered lookup, multi-hop, arithmetic, and cross-lingual/ambiguous questions
+- Row `6` intentionally tests ambiguity and requires disambiguation with citations:
+  `"Sapling: 5 Dragon Teeth from Island Trader; fruit sells 150g (base)"`
+
+### Metrics
+
+| Metric | Type | Description |
+|---|---|---|
+| `faithfulness` | Ragas | Whether answer claims are supported by retrieved context |
+| `answer_relevancy` | Ragas | Whether the answer addresses the question |
+| `context_precision` | Ragas | Whether retrieved contexts are useful for the reference answer |
+| `context_recall` | Ragas | Whether the reference answer is covered by retrieved contexts |
+| `t4_exact` | Custom | For T4 rows: checks whether the numeric ground-truth value appears in the answer |
+| `hit_at_5` | Custom | Whether any gold page chunk appears in the top-5 retrieved chunks |
+
+Judge configuration:
+
+- Uses the Ragas collections API (`Faithfulness`, `AnswerRelevancy`,
+  `ContextPrecision`, `ContextRecall`) with `llm_factory` and
+  `instructor.Mode.JSON_SCHEMA`.
+- Uses a synchronous `OpenAI` client so repeated `asyncio.run(...)` calls across
+  configs do not fail with `Event loop is closed`.
+- Failed rows produce `NaN` metrics and are retried once.
+- `RAG_JUDGE_MAX_TOKENS` defaults to `4096`. Make sure the judge model is loaded in
+  LM Studio with a sufficient context window, for example:
+
+```powershell
+lms unload --all
+lms load meta-llama-3.1-8b-instruct -c 12288 --parallel 1 -y
+```
+
+Use `-c 16384` for more headroom if memory allows (roughly 5.8 GiB GPU memory for
+the 8B judge at 16K context according to LM Studio).
+
+### Output files
+
+Generated under `results/`:
+
+| File | Description |
+|---|---|
+| `demo.md`, `demo.jsonl` | Demo transcript and structured demo rows for questions 1–6 |
+| `answers_{cfg}.jsonl` | Generated answers and contexts for each config |
+| `scores_{cfg}.csv` | Ragas + custom metrics per question |
+| `summary.csv` | Mean metrics grouped by config and tier |
+| `paired_deltas.csv` | Pairwise config comparisons (`A→B`, `B→C`, `C→D`, `D→E`, `A→E`) with bootstrap 95% CIs |
+| `chat_log.jsonl` | Interactive chat history |
+| `fallback.jsonl` | Queries where a filtered dense search returned no results and fell back to unfiltered search |
+
+### Important rerun behavior
+
+- `demo.py` stores a copy of `ground_truth` inside every `answers_{cfg}.jsonl` row.
+  `src/evaluate.py` scores using that stored value, not `testset.csv`.
+- `demo.py` resumes by skipping question IDs already present in `answers_{cfg}.jsonl`.
+  If you change `testset.csv` (for example correcting a ground truth), either:
+  1. patch/update the corresponding row in `answers_{cfg}.jsonl`, or
+  2. delete/move `answers_{cfg}.jsonl` and regenerate.
+- After changing ground truth or generator/retrieval behavior, rerun `judge.py`
+  (or use the menu option **Judge & Report**) so `scores_{cfg}.csv` and the report
+  reflect the change.
+
+## Project Structure
+
+```text
+.
+├── main.py                 # Interactive CLI menu and chat entry point
+├── pipeline.py             # Data pipeline CLI: check/ingest/structure/chunk/validate/index/smoke
+├── demo.py                 # Generate answers for demo questions + demo transcript
+├── judge.py                # Run evaluation and build report
+├── testset.csv             # 25-question evaluation test set
+├── requirements.txt
+├── .env.example
+├── src/
+│   ├── config.py           # Paths, env vars, configs A-E
+│   ├── residency.py        # Warn/check which chat model is loaded in LM Studio
+│   ├── ingest.py           # Import local HTML / scrape Stardew Valley Wiki
+│   ├── structure.py        # Extract structured SQLite tables
+│   ├── chunk.py            # Typed and fixed chunkers
+│   ├── index.py            # Build ChromaDB collections
+│   ├── llm.py              # OpenAI-compatible chat + embedding wrapper
+│   ├── router.py           # Rules + SQLite lookup for numeric crop questions
+│   ├── retrieve.py         # Dense + BM25 RRF + reranker retriever
+│   ├── generate.py         # Grounded answer generation with citations
+│   ├── chat.py             # Interactive chat loop
+│   ├── evaluate.py         # Ragas judge and score CSV writer
+│   └── report.py           # Summary and paired bootstrap report
+├── data/
+│   ├── html/               # Manually saved Stardew Valley Wiki HTML pages
+│   ├── raw/                # Parsed wiki JSON docs (generated from data/html/)
+│   ├── gamedata/           # Game data XNB files extracted to JSON (Data/*.json)
+│   ├── structured/         # stardew.db (from gamedata + wiki tables)
+│   └── chunks/             # typed.jsonl, fixed.jsonl
+├── db/                     # ChromaDB persistence
+└── results/                # Generated answers, scores, reports, logs
+```
+
+Generated directories (`data/`, `db/`, `results/`, `.venv/`, `.hf-cache/`) are
+ignored by git.
+
+## Troubleshooting
+
+- **LM Studio connection/model errors:** run `python pipeline.py check` and verify
+  `RAG_GEN_MODEL` / `RAG_JUDGE_MODEL` match `/v1/models`.
+- **Wrong model resident:** unload models in LM Studio (`lms unload --all`) and load
+  only the phase's model (generator for Demo/Chat, judge for Judge & Report).
+- **Judge truncation errors:** increase `RAG_JUDGE_MAX_TOKENS` if needed, but make
+  sure the judge model's loaded context in LM Studio is large enough
+  (`lms load ... -c 12288` or `16384`) with `--parallel 1`.
+- **Embedding backend failures:** switch `RAG_EMBED_BACKEND=cpu` to use local
+  `sentence-transformers` embeddings (`RAG_EMB_MODEL=BAAI/bge-m3`) instead of LM
+  Studio embeddings.
+- **Stale scores after test set/code changes:** update the stored `ground_truth` in
+  `answers_{cfg}.jsonl` and rerun `python judge.py --config <CFG>`.
+
+## Disclaimer
+
+This is an unofficial educational/research project. Stardew Valley and its wiki
+content belong to their respective owners (ConcernedApe and wiki contributors).
