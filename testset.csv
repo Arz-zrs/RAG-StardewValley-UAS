@@ -4,7 +4,7 @@ id,tier,lang,question,ground_truth,expected_source,notes
 3,T3,en,Pumpkin Soup ingredients and recipe source?,"Pumpkin + Milk; Robin (Mail - 7+ hearts)",Cooking,multi-hop
 4,T4,en,Profit from 10 Parsnip seeds bought at 20g and sold at 35g?,150g,Crops,arithmetic
 5,T5,id,Di mana dan kapan bisa menangkap Pufferfish?,"Ocean, Summer, 12pm-4pm, sunny",Fish,cross-lingual
-6,T5,en,How much does a banana cost?,"Banana fruit sells for 150g (base)",Banana,ambiguity; must disambiguate with citation
+6,T5,en,How much does a banana cost?,"Sapling: 5 Magma Caps from Island Trader; fruit sells 150g (base)",Banana,ambiguity; must disambiguate with citation
 7,T1,en,What season do Blueberries grow in?,Summer,Crops,
 8,T1,en,What is Abigail's favorite gem to receive as a Loved gift?,Amethyst,Abigail,
 9,T1,en,Which tool is used to till soil for planting seeds?,Hoe,Tools,
