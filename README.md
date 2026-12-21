@@ -155,12 +155,13 @@ All pipeline stages are available through `pipeline.py`:
 | `python pipeline.py validate` | Validate test set structure and expected source pages | Console checks |
 | `python pipeline.py smoke` | Smoke-test router and retrieval | Console assertions |
 
-The current corpus statistics (`results/corpus_stats.json`) are roughly:
+The current corpus statistics (`results/corpus_stats.json`) are:
 
-- 202 wiki pages
-- 4,428 typed chunks
-- 1,254 fixed chunks
-- ~59.7% of typed chunks derived from tables/recipes
+- 213 wiki pages
+- 4,511 typed chunks (2,189 `table_row`, 1,791 `prose`, 489 `recipe`, 42 `entity_list`)
+- 1,278 fixed chunks
+- ~59.4% of typed chunks derived from tables/recipes
+- 67.3% of typed chunks contain numbers (8.2 numeric values per chunk on average), with 150 multi-constraint table rows
 
 ### Query flow
 
