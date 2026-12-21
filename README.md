@@ -115,13 +115,14 @@ python judge.py --report-only
 
 ## Data Sources
 
-The knowledge base is built from two manually collected local sources:
+The knowledge base is built from two manually collected local sources. **No wiki API or automatic scraping is used** anywhere in the pipeline.
 
-1. **Stardew Valley Wiki pages saved as HTML**
-   - Saved page files live in `data/html/` (for example
+1. **Stardew Valley Wiki pages saved manually as HTML**
+   - Pages are collected manually by the user and saved in `data/html/` (for example
      `Banana - Stardew Valley Wiki.html`, `Cooking - Stardew Valley Wiki.html`).
-   - During `python pipeline.py ingest`, local HTML files are converted into
-     `data/raw/*.json`. 
+   - `python pipeline.py ingest` only reads these local files and converts them into
+     `data/raw/*.json`. It makes no network requests and exits with an error if
+     `data/html/` has no `.html` files.
    - The raw JSON is then parsed directly by the chunker (`typed` and `fixed`
      corpora) and by the structured extractor where applicable.
 
@@ -136,8 +137,7 @@ The knowledge base is built from two manually collected local sources:
 
 The supplied dataset already contains the collected `data/html/` and
 `data/gamedata/` inputs, so the pipeline can be run offline without re-downloading
-the wiki.
-Because the data is manually curated, update `data/html/` or `data/gamedata/`
+the wiki. Because the data is manually curated, update `data/html/` or `data/gamedata/`
 and rerun the relevant pipeline stages when the underlying game version or wiki
 content changes.
 
@@ -148,7 +148,7 @@ All pipeline stages are available through `pipeline.py`:
 | Command | Purpose | Main outputs |
 |---|---|---|
 | `python pipeline.py check` | Check LM Studio connectivity and configured model IDs | Console report |
-| `python pipeline.py ingest` | Import manually saved HTML from `data/html/` into `data/raw/` | `data/raw/*.json` |
+| `python pipeline.py ingest` | Convert manually saved HTML from `data/html/` into `data/raw/` (offline; no API calls) | `data/raw/*.json` |
 | `python pipeline.py structure` | Extract structured tables from game files (`data/gamedata/Data/`) and wiki HTML | `data/structured/stardew.db` |
 | `python pipeline.py chunk` | Build both chunk corpora and corpus statistics | `data/chunks/typed.jsonl`, `data/chunks/fixed.jsonl`, `results/corpus_stats.json` |
 | `python pipeline.py index` | Embed chunks and populate ChromaDB collections | `db/` collections `typed` and `fixed` |
@@ -282,7 +282,7 @@ Generated under `results/`:
 ├── src/
 │   ├── config.py           # Paths, env vars, configs A-E
 │   ├── residency.py        # Warn/check which chat model is loaded in LM Studio
-│   ├── ingest.py           # Import local HTML / scrape Stardew Valley Wiki
+│   ├── ingest.py           # Import manually saved local wiki HTML (offline, no API)
 │   ├── structure.py        # Extract structured SQLite tables
 │   ├── chunk.py            # Typed and fixed chunkers
 │   ├── index.py            # Build ChromaDB collections
