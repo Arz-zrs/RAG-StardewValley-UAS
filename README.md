@@ -72,7 +72,10 @@ Edit `.env` and make sure the model IDs match the IDs shown in LM Studio
 | `RAG_EMB_MODEL` | Local sentence-transformers embedding model | `BAAI/bge-m3` |
 | `RAG_RERANK_MODEL` | Cross-encoder reranker | `BAAI/bge-reranker-v2-m3` |
 | `RAG_DEVICE` | Device for local embedder/reranker | `cpu` |
-| `RAG_JUDGE_MAX_TOKENS` | Max output tokens for judge calls | `4096` (default) |
+| `RAG_JUDGE_MAX_TOKENS` | Max output tokens for judge calls | `2048` (default) |
+| `RAG_JUDGE_TIMEOUT` | Per-call judge timeout in seconds | `120` (default) |
+| `RAG_JUDGE_RETRY_TEMPERATURE` | Nonzero temperature for failed-metric retry judge | `0.3` (default) |
+| `RAG_JUDGE_RETRY_MAX_TOKENS` | Max output tokens for failed-metric retries | `1024` (default) |
 | `OPENAI_BASE_URL` / `OPENAI_API_KEY` | Local-server guardrail so stray OpenAI clients never call a remote API | `http://localhost:1234/v1` / `lm-studio` |
 
 ## Quick Start
@@ -281,11 +284,20 @@ Judge configuration:
 - Uses the Ragas collections API (`Faithfulness`, `AnswerRelevancy`,
   `ContextPrecision`, `ContextRecall`) with `llm_factory` and
   `instructor.Mode.JSON_SCHEMA`.
-- Uses a synchronous `OpenAI` client so repeated `asyncio.run(...)` calls across
-  configs do not fail with `Event loop is closed`.
-- Failed rows produce `NaN` metrics and are retried once.
-- `RAG_JUDGE_MAX_TOKENS` defaults to `4096`. Make sure the judge model is loaded in
-  LM Studio with a sufficient context window, for example:
+- Uses an `AsyncOpenAI` client created and closed inside each scoring run, with
+  a per-call timeout (`RAG_JUDGE_TIMEOUT`, default `120` s) and no SDK retries.
+  A looping judge call is cancelled instead of hanging a full config.
+- Failed metrics (exception, timeout, or `NaN`) are logged and retried
+  individually with a nonzero-temperature judge
+  (`RAG_JUDGE_RETRY_TEMPERATURE=0.3`, `RAG_JUDGE_RETRY_MAX_TOKENS=1024`); the
+  other metrics for that row are not re-scored.
+- If a retried `faithfulness` or `context_recall` still fails, the judge runs a
+  compact fallback using the same Ragas prompts/schemas: faithfulness generates
+  statements then scores one statement per NLI call; context recall splits the
+  reference into sentences and classifies each separately. Other metrics or
+  repeated failures remain `NaN` (never imputed).
+- `RAG_JUDGE_MAX_TOKENS` defaults to `2048`. Make sure the judge model is loaded
+  in LM Studio with a sufficient context window, for example:
 
 ```powershell
 lms unload --all
@@ -365,9 +377,13 @@ ignored by git.
   `RAG_GEN_MODEL` / `RAG_JUDGE_MODEL` match `/v1/models`.
 - **Wrong model resident:** unload models in LM Studio (`lms unload --all`) and load
   only the phase's model (generator for Demo/Chat, judge for Judge & Report).
-- **Judge truncation errors:** increase `RAG_JUDGE_MAX_TOKENS` if needed, but make
-  sure the judge model's loaded context in LM Studio is large enough
-  (`lms load ... -c 12288` or `16384`) with `--parallel 1`.
+- **Judge truncation/timeout errors:** if a normal answer is truncated, increase
+  `RAG_JUDGE_MAX_TOKENS` while keeping the judge model's loaded context in LM
+  Studio large enough (`lms load ... -c 12288` or `16384`, `--parallel 1`). If
+  the judge loops, the call is cancelled after `RAG_JUDGE_TIMEOUT` seconds and
+  retried per metric; check the log for `retrying failed metrics` / `compact
+  fallback` and keep `RAG_JUDGE_MAX_TOKENS` modest (`2048` is enough for this
+  test set).
 - **Embedding backend failures:** switch `RAG_EMBED_BACKEND=cpu` to use local
   `sentence-transformers` embeddings (`RAG_EMB_MODEL=BAAI/bge-m3`) instead of LM
   Studio embeddings.
