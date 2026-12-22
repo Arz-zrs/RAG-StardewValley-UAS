@@ -163,6 +163,25 @@ The current corpus statistics (`results/corpus_stats.json`) are:
 - ~59.4% of typed chunks derived from tables/recipes
 - 67.3% of typed chunks contain numbers (8.2 numeric values per chunk on average), with 150 multi-constraint table rows
 
+### Chunking strategies
+
+Both corpora are generated from the same `data/raw/*.json` pages by `src/chunk.py`, but they preserve different amounts of structure:
+
+| Strategy | Splitting rule | Used by |
+|---|---|---|
+| `fixed` | Word windows over the full page text: 400 words with 40-word overlap. HTML is stripped and table/section structure is ignored. | `A`, `B` |
+| `typed` | Structure-aware units: keyed table rows and recipe rows are atomic, gift lists stay whole, and prose is split into 400-word windows with 60-word overlap. | `C`, `D`, `E` |
+
+`fixed` is the naive baseline. Because it ignores structure, a table header can end up in a different window from its rows, making numeric, season, and location facts harder to retrieve.
+
+`typed` applies the following rules:
+
+- `table_row`: a table with a header cell exactly named `season`, `location`, `weather`, or `time` is treated as a keyed table. Each row becomes one chunk, serialized as `Page - header: value, ...` so the header labels stay attached, and filter metadata is copied from that row. Other tables are grouped into chunks of up to 12 rows.
+- `recipe`: a table whose header contains `ingredient` becomes one chunk per recipe row.
+- `entity_list`: a section whose heading matches `gift`, `loved`, `liked`, or `universal` is kept as one chunk so a villager's gift list is not split.
+- `prose`: remaining section text is split into 400-word windows with 60-word overlap, stopping at the next heading.
+- Each chunk carries `chunk_id` (`<page>_t<n>`, `_p<n>`, `_r<n>`, or `_e<n>` for typed chunks; `<page>_f<n>` for fixed chunks), `page_title`, `url`, `section`, `chunk_type`, `game_version`, `wiki_revision`, and `fetched_at`. Keyed rows also carry lowercase `season`, `location`, `weather`, and/or `time` metadata used by config E filters.
+
 ### Query flow
 
 ```text
@@ -187,21 +206,39 @@ Citations use the following inline format:
 
 Configurations are defined in `src/config.py`:
 
-| Config | Corpus | Hybrid | Rerank | Structured lookup |
-|---|---|---|---|---|
-| `A` | `fixed` | No | No | No |
-| `B` | `fixed` | Yes | No | No |
-| `C` | `typed` | Yes | No | No |
-| `D` | `typed` | Yes | Yes | No |
-| `E` | `typed` | Yes | Yes | Yes |
+| Config | Corpus | Dense top-k | Hybrid (BM25+RRF) | Rerank | Metadata filter | Structured lookup |
+|---|---|---|---|---|---|---|
+| `A` | `fixed` | 5 | No | No | No | No |
+| `B` | `fixed` | 20 | Yes | No | No | No |
+| `C` | `typed` | 20 | Yes | No | No | No |
+| `D` | `typed` | 20 | Yes | Yes | No | No |
+| `E` | `typed` | 20 | Yes | Yes | Yes (season/location) | Yes (crops) |
 
 Notes:
 
 - The `lookup` router only triggers on numeric crop cost/profit questions such as
   `"Profit from 10 Parsnip seeds bought at 20g and sold at 35g?"`.
   General questions like `"How much does a banana cost?"` use retrieval only.
-- Typed corpus retrieval applies metadata filters for season/location when the router
-  detects them in the question.
+- Metadata filters are currently applied only in config E, because the router is
+  called only when `lookup=True`. Configs C and D therefore exercise typed
+  chunking and reranking without metadata filters.
+
+### Retrieval and lookup details
+
+**Dense retrieval (A-E).** The question is embedded with the same BGE-M3 embedder used at index time and queried against the selected ChromaDB collection (`typed` or `fixed`, cosine distance with an HNSW index). Config A requests 5 dense neighbors directly. Configs B-E request 20 dense candidates so they can be fused with BM25.
+
+**Hybrid retrieval (B-E).** `src/retrieve.py` builds a BM25Okapi index lazily in memory from the chunk texts (`text.lower().split()`) and retrieves 20 sparse candidates. Dense and sparse rankings are combined with Reciprocal Rank Fusion (RRF, k=60): each chunk receives the sum of `1/(60 + rank)` from each list, so only ranks matter and dense/BM25 scores do not need calibration. The 20 highest-scoring fused chunks become the candidate set.
+
+**Reranking (D-E).** When enabled, `BAAI/bge-reranker-v2-m3` acts as a cross-encoder: it scores each of the 20 fused `(question, chunk)` pairs, sorts the scores descending, and keeps the best 5. Reranking runs on CPU with `use_fp16=False`, which improves ranking precision but adds noticeable latency.
+
+**Metadata filters (E only).** The router extracts `season` and `location` when they appear literally in the question. On the typed dense query these become ChromaDB `$contains` filters (`$and` when there are two), because wiki cells can contain multiple values such as `"Spring, Fall"`. BM25 is deliberately left unfiltered to preserve recall. If the filtered dense query returns nothing, the query is retried without filters and the event is appended to `results/fallback.jsonl`. In the current code this path is active only in E, because `generate.answer()` calls the router only when `lookup=True`; C and D do not apply metadata filters.
+
+**Structured lookup (E only).** The same router handles numeric crop questions deterministically:
+
+- It fires only when exactly one intent is present: cost (`total cost`, `cost to buy`, `buy ... seeds`) XOR profit (`profit`, `sold`, `sell`).
+- It extracts a number and the following word (for example, `10 Parsnip`), checks the `crops` table in `stardew.db`, and computes `n × seed_price` for cost or `n × (sell_price - seed_price)` for profit using database prices, not prices quoted in the question.
+- A successful lookup is prepended to the prompt as a citable `[source: 'stardew.db', chunk: 'L1']` block; normal retrieval still runs and its top-5 chunks are included.
+- The router covers only the `crops` table. Multi-word item names (for example, `"Coffee Bean"`) and questions outside crop cost/profit fall back to retrieval.
 
 ## Evaluation
 
