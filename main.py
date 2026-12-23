@@ -33,10 +33,10 @@ def menu():
                 ensure_generator()
                 chat_run(cfg, rw)
             elif choice == "2":
-                cfgs = _ask("Configs (comma-separated)", "ABCDE").upper()
+                cfgs = _ask("Configs (comma-separated)", "A,B,C,D,E").upper()
                 demo_run(tuple(c.strip() for c in cfgs.split(",") if c.strip()))
             elif choice == "3":
-                cfgs = _ask("Configs", "ABCDE").upper()
+                cfgs = _ask("Configs", "A,B,C,D,E").upper()
                 ensure_judge()
                 judge_run(cfgs)
                 report_run()

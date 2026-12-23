@@ -7,8 +7,6 @@ METRICS = [
     "answer_relevancy",
     "context_precision",
     "context_recall",
-    "t4_exact",
-    "hit_at_5",
 ]
 PAIRS = [("A", "B"), ("B", "C"), ("C", "D"), ("D", "E"), ("A", "E")]
 

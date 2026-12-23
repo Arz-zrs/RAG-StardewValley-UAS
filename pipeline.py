@@ -118,8 +118,8 @@ def cmd_smoke(_):
     route_cases = [
         ("Profit from 10 Parsnip seeds bought at 20g and sold at 35g?", "150g profit"),
         ("Total cost to buy 6 Melon seeds", "480g total cost"),
-        ("How much does a banana cost?", None),
-        ("How much does a Coffee Bean cost or sell for?", None),
+        ("How much does a banana cost?", "150g"),
+        ("How much does a Coffee Bean cost or sell for?", "15g"),
         ("profit from parsnip seeds", None),
     ]
     for q, expect in route_cases:

@@ -23,7 +23,6 @@ models served by LM Studio.
   - Answers grounded in retrieved context with inline citations
 - **Evaluation**
   - Ragas metrics: faithfulness, answer relevancy, context precision, context recall
-  - Custom metrics: `t4_exact` and `hit_at_5`
   - Paired bootstrap comparison report between configurations
 - **Interfaces**
   - Interactive menu, interactive chat, demo transcript generation, batch evaluation
@@ -161,10 +160,10 @@ All pipeline stages are available through `pipeline.py`:
 The current corpus statistics (`results/corpus_stats.json`) are:
 
 - 213 wiki pages
-- 4,511 typed chunks (2,189 `table_row`, 1,791 `prose`, 489 `recipe`, 42 `entity_list`)
+- 6,253 typed chunks (3,470 `table_row`, 1,848 `prose`, 892 `recipe`, 43 `entity_list`)
 - 1,278 fixed chunks
-- ~59.4% of typed chunks derived from tables/recipes
-- 67.3% of typed chunks contain numbers (8.2 numeric values per chunk on average), with 150 multi-constraint table rows
+- ~69.8% of typed chunks derived from tables/recipes
+- 59.4% of typed chunks contain numbers (5.49 numeric values per chunk on average), with 176 multi-constraint table rows
 
 ### Chunking strategies
 
@@ -179,7 +178,9 @@ Both corpora are generated from the same `data/raw/*.json` pages by `src/chunk.p
 
 `typed` applies the following rules:
 
-- `table_row`: a table with a header cell exactly named `season`, `location`, `weather`, or `time` is treated as a keyed table. Each row becomes one chunk, serialized as `Page - header: value, ...` so the header labels stay attached, and filter metadata is copied from that row. Other tables are grouped into chunks of up to 12 rows.
+- `table_row`: a table with a header cell exactly named `season`, `location`, `weather`, or `time` is treated as a keyed table. Each row becomes one chunk, serialized as `RowSubject (page: PageTitle) - header: value; ...` so header labels and the row's own subject stay attached, and filter metadata is copied from that row. Other tables are grouped by whole records (up to 12 records or roughly 1,000 characters; oversized chunks are further split), with `data-sort-value` hidden text removed.
+- Record tables (tables with a header row) use their `Name`/`Item`/`Crop`/`Fish`/`Seed` value as the row subject; when the first column is a composite cell, the first linked entity is used. Infobox/layout tables use the page title. Nested price/quality tables are rendered as labeled columns (`Sell Prices — Base: Base 150g, Silver 187g, ...; Tiller (+10%): ...`) rather than flattened value lists.
+- Chunk metadata now includes `section`, `heading`, `table_kind` (`recipe`, `price`, `filter`, `infobox`, or `table`), `row_subject`, and `row_subjects`. A row whose subject differs from the page title (for example `Island Obelisk (page: Banana)`) is explicitly labeled as that entity, so its ingredients/cost are not misread as facts about the page title.
 - `recipe`: a table whose header contains `ingredient` becomes one chunk per recipe row.
 - `entity_list`: a section whose heading matches `gift`, `loved`, `liked`, or `universal` is kept as one chunk so a villager's gift list is not split.
 - `prose`: remaining section text is split into 400-word windows with 60-word overlap, stopping at the next heading.
@@ -215,13 +216,19 @@ Configurations are defined in `src/config.py`:
 | `B` | `fixed` | 20 | Yes | No | No | No |
 | `C` | `typed` | 20 | Yes | No | No | No |
 | `D` | `typed` | 20 | Yes | Yes | No | No |
-| `E` | `typed` | 20 | Yes | Yes | Yes (season/location) | Yes (crops) |
+| `E` | `typed` | 20 | Yes | Yes | Yes (season/location) | Yes (crops + item price) |
 
 Notes:
 
-- The `lookup` router only triggers on numeric crop cost/profit questions such as
-  `"Profit from 10 Parsnip seeds bought at 20g and sold at 35g?"`.
-  General questions like `"How much does a banana cost?"` use retrieval only.
+- The `lookup` router handles numeric crop cost/profit questions such as
+  `"Profit from 10 Parsnip seeds bought at 20g and sold at 35g?"`, and also
+  provides a safe base-sell-price lookup for ambiguous item price questions
+  such as `"How much does a banana cost?"`. The lookup uses raw object price
+  data and explicitly notes that purchase/trade/sapling cost must come from the
+  retrieved shop/source rows.
+- Ambiguous cost/price questions trigger multi-facet retrieval and
+  disambiguation notes in every config, so A–E remain comparable; only the
+  lookup and metadata-filter switches differ by config.
 - Metadata filters are currently applied only in config E, because the router is
   called only when `lookup=True`. Configs C and D therefore exercise typed
   chunking and reranking without metadata filters.
@@ -232,16 +239,20 @@ Notes:
 
 **Hybrid retrieval (B-E).** `src/retrieve.py` builds a BM25Okapi index lazily in memory from the chunk texts (`text.lower().split()`) and retrieves 20 sparse candidates. Dense and sparse rankings are combined with Reciprocal Rank Fusion (RRF, k=60): each chunk receives the sum of `1/(60 + rank)` from each list, so only ranks matter and dense/BM25 scores do not need calibration. The 20 highest-scoring fused chunks become the candidate set.
 
-**Reranking (D-E).** When enabled, `BAAI/bge-reranker-v2-m3` acts as a cross-encoder: it scores each of the 20 fused `(question, chunk)` pairs, sorts the scores descending, and keeps the best 5. Reranking runs on CPU with `use_fp16=False`, which improves ranking precision but adds noticeable latency.
+**Ambiguous price query plan (A-E).** Before retrieval, `query_plan()` checks for bare cost/price questions such as `"How much does a banana cost?"` or `"How much does a Coffee Bean cost or sell for?"`. Qualified questions (buy, sell, sapling, seed, shop, etc.) use only the original query. Ambiguous questions expand into facets: the original question, a base sell-price facet, a sapling/seed source-price facet, and a shop/trader/unit-price facet. Each facet is retrieved independently, fused by RRF, and filtered to chunks relevant to the extracted item (multi-row table chunks are kept only when the item-named row leads the chunk). The fused pool is reranked against the combined facet query, so both sell-price and purchase/source-price evidence can appear in the final top-5 context.
+
+**Reranking (D-E).** When enabled, `BAAI/bge-reranker-v2-m3` acts as a cross-encoder: for single-query questions it scores each of the 20 fused `(question, chunk)` pairs; for expanded price queries it scores the fused candidate pool against the combined facet query, sorts the scores descending, and keeps the best 5. Reranking runs on CPU with `use_fp16=False`, which improves ranking precision but adds noticeable latency.
 
 **Metadata filters (E only).** The router extracts `season` and `location` when they appear literally in the question. On the typed dense query these become ChromaDB `$contains` filters (`$and` when there are two), because wiki cells can contain multiple values such as `"Spring, Fall"`. BM25 is deliberately left unfiltered to preserve recall. If the filtered dense query returns nothing, the query is retried without filters and the event is appended to `results/fallback.jsonl`. In the current code this path is active only in E, because `generate.answer()` calls the router only when `lookup=True`; C and D do not apply metadata filters.
 
-**Structured lookup (E only).** The same router handles numeric crop questions deterministically:
+**Structured lookup (E only).** The router handles deterministic arithmetic and item price lookups:
 
-- It fires only when exactly one intent is present: cost (`total cost`, `cost to buy`, `buy ... seeds`) XOR profit (`profit`, `sold`, `sell`).
-- It extracts a number and the following word (for example, `10 Parsnip`), checks the `crops` table in `stardew.db`, and computes `n × seed_price` for cost or `n × (sell_price - seed_price)` for profit using database prices, not prices quoted in the question.
+- Numeric crop cost/profit: it fires when exactly one intent is present: cost (`total cost`, `cost to buy`, `buy ... seeds`) XOR profit (`profit`, `sold`, `sell`). It extracts a number and the following word (for example, `10 Parsnip`), checks the `crops` table in `stardew.db`, and computes `n × seed_price` for cost or `n × (sell_price - seed_price)` for profit using database prices, not prices quoted in the question.
+- Ambiguous item price: for questions such as `"How much does a banana cost?"`, it extracts the item and reads its base item price from `data/gamedata/Data/Objects.json`. The lookup states only the base sell price and explicitly says that purchase/trade/sapling cost must come from retrieved shop/source rows; it never turns a sapling's sell price into a fake trade cost.
 - A successful lookup is prepended to the prompt as a citable `[source: 'stardew.db', chunk: 'L1']` block; normal retrieval still runs and its top-5 chunks are included.
-- The router covers only the `crops` table. Multi-word item names (for example, `"Coffee Bean"`) and questions outside crop cost/profit fall back to retrieval.
+- Multi-word item names (for example, `"Coffee Bean"`) are supported for the price lookup; unresolved items fall back to retrieval only.
+
+**Generator disambiguation.** `src/generate.py` uses temperature `0.0` for reproducible answers, grounds table rows by their explicit subject (for example, `Island Obelisk (page: Banana)` describes the Island Obelisk, not the price of a Banana), and adds a query-specific note for ambiguous price questions. The note requires the base sell price and any seed/sapling/shop purchase cost to be reported separately with citations, and forbids treating a sapling's own sell price as its purchase cost.
 
 ## Evaluation
 
@@ -257,7 +268,7 @@ The test set is in `testset.csv`:
 | `T1` | 5 | Basic single-fact lookup | Retrieve the right page/chunk and extract one direct fact (e.g., growth time, season, favorite gift, tool use, energy/health). | 1, 7, 8, 9, 10 |
 | `T2` | 5 | Multi-constraint retrieval | Combine multiple conditions from the question and context, such as location, season, time, weather, bundle items, or mine floor ranges. | 2, 11, 12, 13, 14 |
 | `T3` | 5 | Multi-hop / multi-part questions | Combine information across pages or sections, such as recipe/crafting ingredients plus recipe source, unlock level, or restored energy/health. | 3, 15, 16, 17, 18 |
-| `T4` | 5 | Arithmetic reasoning | Retrieve prices and compute a profit or total cost. The router can answer numeric crop cost/profit queries via SQLite lookup; `t4_exact` checks the expected numeric result. | 4, 19, 20, 21, 22 |
+| `T4` | 5 | Arithmetic reasoning | Retrieve prices and compute a profit or total cost. The router can answer numeric crop cost/profit queries via SQLite lookup. | 4, 19, 20, 21, 22 |
 | `T5` | 5 | Cross-lingual and ambiguity handling | Three Indonesian questions against the English corpus, plus two ambiguous cost questions that require disambiguating multiple meanings and citing sources. | 5, 6, 23, 24, 25 |
 
 `T5` ambiguity examples:
@@ -276,8 +287,6 @@ The test set is in `testset.csv`:
 | `answer_relevancy` | Ragas | Whether the answer addresses the question |
 | `context_precision` | Ragas | Whether retrieved contexts are useful for the reference answer |
 | `context_recall` | Ragas | Whether the reference answer is covered by retrieved contexts |
-| `t4_exact` | Custom | For T4 rows: checks whether the numeric ground-truth value appears in the answer |
-| `hit_at_5` | Custom | Whether any gold page chunk appears in the top-5 retrieved chunks |
 
 Judge configuration:
 
@@ -352,7 +361,7 @@ Generated under `results/`:
 │   ├── chunk.py            # Typed and fixed chunkers
 │   ├── index.py            # Build ChromaDB collections
 │   ├── llm.py              # OpenAI-compatible chat + embedding wrapper
-│   ├── router.py           # Rules + SQLite lookup for numeric crop questions
+│   ├── router.py           # Rules + SQLite/object lookup for numeric crop and item price questions
 │   ├── retrieve.py         # Dense + BM25 RRF + reranker retriever
 │   ├── generate.py         # Grounded answer generation with citations
 │   ├── chat.py             # Interactive chat loop

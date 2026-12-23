@@ -310,10 +310,6 @@ def score(rows):
     return pd.DataFrame(results, columns=NAMES)
 
 
-def nums(s):
-    return re.findall(r"-?\d+(?:\.\d+)?", s.replace(",", ""))
-
-
 def run(configs="ABCDE"):
     RESULTS.mkdir(parents=True, exist_ok=True)
     print(
@@ -336,17 +332,6 @@ def run(configs="ABCDE"):
         assert len(df) == len(rows)
         df.insert(0, "id", [r["id"] for r in rows])
         df["tier"] = [r["tier"] for r in rows]
-        # custom metrics beyond RAGAS
-        df["t4_exact"] = [
-            r["tier"] == "T4"
-            and bool(nums(r["ground_truth"]))
-            and nums(r["ground_truth"])[0] in nums(r["answer"])
-            for r in rows
-        ]
-        df["hit_at_5"] = [
-            bool(set(r.get("gold_ids", [])) & set(r.get("hit_ids", [])[:5]))
-            for r in rows
-        ]
         df.to_csv(RESULTS / f"scores_{cfg}.csv", index=False)
         print(cfg, "NaNs left:", df[NAMES].isna().sum().to_dict())
         print(df.groupby("tier")[NAMES].mean())

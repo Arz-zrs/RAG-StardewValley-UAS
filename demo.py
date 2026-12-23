@@ -105,4 +105,8 @@ def run(configs="ABCDE"):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--configs", default="ABCDE")
-    run(tuple(c.strip() for c in p.parse_args().configs.split(",") if c.strip()))
+    raw = p.parse_args().configs
+    cfgs = tuple(c.strip() for c in raw.split(",") if c.strip())
+    if len(cfgs) == 1 and len(cfgs[0]) > 1:
+        cfgs = tuple(c for c in cfgs[0].upper() if c.strip())
+    run(cfgs)

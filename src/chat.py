@@ -24,7 +24,7 @@ def run(cfg="E", rewrite=False):
                 "    B  fixed chunks, dense + BM25 hybrid (RRF)\n"
                 "    C  typed chunks, dense + BM25 hybrid (RRF)\n"
                 "    D  typed chunks, hybrid + cross-encoder rerank\n"
-                "    E  D + metadata filters + SQLite crop lookup (default)\n"
+                "    E  D + metadata filters + SQLite crop / item price lookup (default)\n"
                 "  /ctx           toggle printing retrieved context chunks for each answer\n"
                 "  exit / quit    leave chat\n"
                 "  /help          show this help"
